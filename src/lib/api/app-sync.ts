@@ -7,9 +7,10 @@ import {
 } from "@/lib/api/compat";
 import { isCcApiEnabled } from "@/lib/api/mode";
 import { memberToUser, type MemberApiRow } from "@/lib/api/members";
-import { getAccessToken } from "@/lib/session";
+import { getAccessToken, getSessionFromStorage } from "@/lib/session";
 import {
   applyApiSnapshot,
+  applyServerCatalog,
   getState,
   setPersistHook,
   setState,
@@ -140,6 +141,13 @@ function saveCatalog(state: AppState) {
   });
 }
 
+/** Settings ranks, wings, forces, banks, and tag routes — the server row. */
+export async function pullServerCatalog() {
+  const data = await apiJson<Record<string, unknown>>("/api/v1/catalog");
+  applyServerCatalog(data);
+  return data;
+}
+
 export function importAppSnapshot(state: AppState) {
   if (isLegacyLiveApi() || isApiFeatureMissing("snapshot")) {
     return Promise.resolve({} as AppSnapshot);
@@ -195,6 +203,10 @@ let pendingFlush: Promise<void> | null = null;
 let flushAgain = false;
 
 function canPersistSnapshot() {
+  const role = getSessionFromStorage()?.role;
+  // Mess reads the ledger. It cannot write the settings catalog, and a full
+  // snapshot save from that screen was filling the database pool.
+  if (role === "mess" || role === "mess_checker") return false;
   return (
     isCcApiEnabled() &&
     Boolean(getAccessToken()) &&
@@ -217,7 +229,8 @@ async function writeCurrent() {
   const state = getState();
   let catalogSaved = false;
   try {
-    await saveCatalog(state);
+    const saved = await saveCatalog(state);
+    applyServerCatalog(saved);
     catalogSaved = true;
   } catch (err) {
     if (!catalogSaveRejected(err)) {

@@ -6,6 +6,7 @@ import {
   IconAlertCircle,
   IconCheck,
   IconClockHour4,
+  IconRefresh,
   IconUserPlus,
   IconUsers,
   IconX,
@@ -28,6 +29,7 @@ import {
   type CheckerResult,
 } from "@/lib/api/mess-checker";
 import { ApiClientError } from "@/lib/api/client";
+import { cn } from "@/lib/utils";
 
 function clock(total: number) {
   const safe = Math.max(0, total);
@@ -50,6 +52,7 @@ export default function MessCheckPage() {
   const [guestInfo, setGuestInfo] = useState("");
   const [guestRef, setGuestRef] = useState("");
   const [error, setError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState<CheckNotice | null>(null);
   const srbRef = useRef<HTMLInputElement>(null);
 
@@ -63,6 +66,15 @@ export default function MessCheckPage() {
       setError(err instanceof ApiClientError ? err.detail : t("common.loading"));
     }
   }, [t]);
+
+  async function refreshBoard() {
+    setRefreshing(true);
+    try {
+      await load();
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   useEffect(() => {
     void load();
@@ -217,6 +229,17 @@ export default function MessCheckPage() {
               </p>
             </div>
             <div className="flex flex-col items-end gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 rounded-full px-3"
+                disabled={refreshing}
+                onClick={() => void refreshBoard()}
+              >
+                <IconRefresh className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
+                {t("common.refresh")}
+              </Button>
               {branchName ? (
                 <span className="rounded-full bg-neutral-950 px-3 py-1 text-xs font-semibold text-white">
                   {branchName}

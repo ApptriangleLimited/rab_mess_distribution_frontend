@@ -53,8 +53,47 @@ export type GuestListItem = {
   branch_label: string;
 };
 
+export type CheckerReportShift = {
+  id: string;
+  name: string;
+};
+
+export type CheckerMealBar = {
+  id: string;
+  name: string;
+  tone: "breakfast" | "lunch" | "dinner" | "other";
+  meals: number;
+};
+
+export type CheckerActivity = {
+  name: string;
+  at: string;
+  shift_id: string;
+  shift_name: string;
+  tone: CheckerMealBar["tone"];
+};
+
+export type CheckerReport = {
+  date: string;
+  branch: CheckerBranch;
+  shift_id: string;
+  shifts: CheckerReportShift[];
+  stats: CheckerBoard["stats"];
+  meals_per_shift: CheckerMealBar[];
+  activity: CheckerActivity[];
+};
+
 export function fetchCheckerBoard() {
   return apiJson<CheckerBoard>("/api/v1/mess/checker/board");
+}
+
+export function fetchCheckerReport(shiftId = "") {
+  const search = new URLSearchParams();
+  if (shiftId) search.set("shift_id", shiftId);
+  const query = search.toString();
+  return apiJson<CheckerReport>(
+    `/api/v1/mess/checker/report${query ? `?${query}` : ""}`,
+  );
 }
 
 export function checkInMeal(srbId: string) {

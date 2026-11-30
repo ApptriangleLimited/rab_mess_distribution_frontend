@@ -131,9 +131,12 @@ def tag_request_routes(db: Session) -> dict[str, str]:
 
 def saved_tag_route(tag: str, db: Session | None = None) -> str:
     """Saved Settings map. Apply now is `none`. A tag with no saved row stays Consume."""
+    if db is not None:
+        from persist import catalog_tag_route
+
+        return catalog_tag_route(db, tag)
     name = (tag or "").strip().upper()
-    routes = tag_request_routes(db) if db is not None else dict(DEFAULT_TAG_REQUEST_ROUTES)
-    dest = routes.get(name) or ("consume" if name else "none")
+    dest = DEFAULT_TAG_REQUEST_ROUTES.get(name) or ("consume" if name else "none")
     if dest in ("consume", "ration", "mess", "none"):
         return dest
     return "consume"

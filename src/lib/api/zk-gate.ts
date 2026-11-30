@@ -37,11 +37,11 @@ export function fetchZkGate() {
 }
 
 export function fetchZkDisplay() {
-  return apiJson<ZkGateSnapshot>("/api/v1/zk/display");
+  return apiJson<ZkGateSnapshot>("/api/v1/zk/display", { cache: "no-store" });
 }
 
 export function fetchHazzDisplay() {
-  return apiJson<ZkGateSnapshot>("/api/v1/zk/hazz-camp/display");
+  return apiJson<ZkGateSnapshot>("/api/v1/zk/hazz-camp/display", { cache: "no-store" });
 }
 
 export function fetchZkPunches(dateFrom: string, dateTo: string) {

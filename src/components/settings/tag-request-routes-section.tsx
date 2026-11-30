@@ -12,7 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/components/shared/toast-provider";
-import { persistAppStateNow } from "@/lib/api/app-sync";
+import { persistAppStateNow, pullServerCatalog } from "@/lib/api/app-sync";
 import { ApiClientError } from "@/lib/api/client";
 import { isApiEnabled } from "@/lib/api/mode";
 import { useStore } from "@/hooks/use-store";
@@ -44,10 +44,30 @@ export function TagRequestRoutesSection() {
     ensureTagRequestRoutes(state.tag_request_routes),
   );
   const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(!apiOn);
 
   useEffect(() => {
     setDraft(ensureTagRequestRoutes(state.tag_request_routes));
   }, [state.tag_request_routes]);
+
+  useEffect(() => {
+    if (!apiOn) {
+      setLoaded(true);
+      return;
+    }
+    let cancelled = false;
+    setLoaded(false);
+    void pullServerCatalog()
+      .catch(() => {
+        /* Save still writes the rows on screen. */
+      })
+      .finally(() => {
+        if (!cancelled) setLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiOn]);
 
   const rows = useMemo(
     () =>
@@ -59,7 +79,9 @@ export function TagRequestRoutesSection() {
   );
 
   async function onSave() {
-    const next = ensureTagRequestRoutes(draft);
+    const next = ensureTagRequestRoutes(
+      Object.fromEntries(rows.map((row) => [row.tag, row.route])),
+    );
     setState((prev) => ({ ...prev, tag_request_routes: next }));
     if (!apiOn) {
       toast(t("settings.tagRoutesSaved"), "success");
@@ -144,7 +166,7 @@ export function TagRequestRoutesSection() {
           variant="cta"
           size="sm"
           className="h-9 rounded-xl"
-          disabled={busy}
+          disabled={busy || !loaded}
           onClick={() => void onSave()}
         >
           {busy ? t("common.saving") : t("common.save")}

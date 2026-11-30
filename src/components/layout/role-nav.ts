@@ -122,6 +122,12 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
       icon: IconListDetails,
       chip: "sky",
     },
+    {
+      href: "/mess/checker/report",
+      labelKey: "nav.checkerReport",
+      icon: IconChartBar,
+      chip: "indigo",
+    },
   ],
   consume: [
     {

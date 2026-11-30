@@ -538,9 +538,38 @@ def upsert_assignment(db: Session, raw: dict) -> None:
     existing.updated_at = parse_dt(raw.get("updated_at")) or utcnow()
 
 
+def catalog_tag_route(db: Session, tag: str) -> str:
+    """Saved Settings route. Apply now is `none`. A tag with no saved row stays Consume."""
+    name = (tag or "").strip().upper()
+    row = db.get(CatalogState, "default")
+    raw = (row.payload or {}).get("tag_request_routes") if row else None
+    routes = {
+        "FR": "ration",
+        "CD": "ration",
+        "MS": "none",
+        "MFR": "none",
+        "TRG": "none",
+    }
+    if isinstance(raw, dict):
+        for key, value in raw.items():
+            saved = str(key or "").strip().upper()
+            dest = str(value or "").strip().lower()
+            if saved and dest in ("consume", "ration", "mess", "none"):
+                routes[saved] = dest
+    dest = routes.get(name) or ("consume" if name else "none")
+    if dest in ("consume", "ration", "mess", "none"):
+        return dest
+    return "consume"
+
+
 def upsert_tag_request(db: Session, raw: dict) -> None:
     user_id = str(raw.get("user_id") or "")
     if not user_id or db.get(Member, user_id) is None:
+        return
+    to_tag = str(raw.get("to_tag") or "MS")
+    status = str(raw.get("status") or "requested")
+    # Apply now is written on Daily. A snapshot must not file that tag as a request.
+    if status == "requested" and catalog_tag_route(db, to_tag) == "none":
         return
     req_id = str(raw.get("id") or new_id("tr"))
     if is_demo_id(req_id):

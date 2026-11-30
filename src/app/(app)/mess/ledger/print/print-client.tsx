@@ -20,7 +20,6 @@ import { MESS_LEDGER_TAGS } from "@/lib/constants";
 import { formatMonthLong, monthDateBounds, monthKey } from "@/lib/date";
 import { downloadConsumeLedgerPdf } from "@/lib/download-consume-ledger-pdf";
 import { memberMatchesWingFilter } from "@/lib/store/org-options";
-import { isCivilianMember } from "@/lib/store/users";
 import { printLetterElement } from "@/lib/print-letter-pdf";
 import { buildRangeLedger, type LedgerRow } from "@/lib/reports";
 import type { DailyTag, UserStatus } from "@/lib/types";
@@ -52,6 +51,7 @@ export default function MessLedgerPrintClient() {
   const dateTo = searchParams.get("to") ?? "";
   const memberStatus: UserStatus =
     searchParams.get("status") === "0" ? "0" : "1";
+  const memberType = searchParams.get("member_type") ?? "all";
 
   const rangeBounds = useMemo(() => {
     const from = dateFrom.trim();
@@ -133,7 +133,7 @@ export default function MessLedgerPrintClient() {
   const rows = useMemo(() => {
     const query = q.trim().toLowerCase();
     return ledger.rows.filter((row) => {
-      if (!isCivilianMember(row.user)) return false;
+      if (memberType !== "all" && row.user.member_type !== memberType) return false;
       if (row.user.status !== memberStatus) return false;
       if (rank !== "all" && row.user.rank !== rank) return false;
       if (!memberMatchesWingFilter(row.user.wing, wing)) return false;
@@ -143,7 +143,7 @@ export default function MessLedgerPrintClient() {
         .toLowerCase()
         .includes(query);
     });
-  }, [ledger.rows, q, rank, wing, memberStatus, state.wing_parent]);
+  }, [ledger.rows, q, rank, wing, memberStatus, memberType, state.wing_parent]);
 
   const backHref = `/mess/ledger?month=${month}`;
   const canAct = rows.length > 0;

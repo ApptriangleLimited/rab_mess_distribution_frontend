@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from account import catalog_payload, file_out
 from cache import bust_settings, cache_get, cache_key, cache_set
@@ -985,81 +985,147 @@ def mess_ledger(
     end = parse_day(date_to, "to")
     if end < start:
         start, end = end, start
+    key = cache_key(
+        "assignments",
+        kind="mess-ledger-fast",
+        start=start.isoformat(),
+        end=end.isoformat(),
+        rank=rank or "",
+        wing=wing or "",
+        q=q or "",
+    )
+    cached = cache_get(key)
+    if cached is not None:
+        return envelope(cached)
     days = list(each_date(start, end))
     members = [
         row
-        for row in db.query(Member).filter(
+        for row in db.query(Member)
+        .options(
+            load_only(
+                Member.id,
+                Member.name,
+                Member.personal_id,
+                Member.rab_id,
+                Member.rfid,
+                Member.rank,
+                Member.wing,
+                Member.force,
+                Member.force_rank,
+                Member.religion,
+                Member.member_type,
+                Member.dropdown_no,
+                Member.phone,
+                Member.blood_group,
+                Member.documents_verified,
+                Member.status,
+                Member.approval_status,
+                Member.bank_name,
+                Member.account_name,
+                Member.account_number,
+                Member.routing,
+                Member.branch,
+                Member.branch_location,
+                Member.joining_date,
+                Member.out_date,
+                Member.duty_start,
+                Member.default_tag,
+                Member.jl_end_date,
+                Member.inactive_spans,
+                Member.created_at,
+                Member.updated_at,
+            )
+        )
+        .filter(
             Member.approval_status == "approved",
-            Member.member_type == "civilian",
+            Member.member_type != "guest",
         )
         if _match_member(row, q, rank, wing)
     ]
-    from daily import cells_for_member
+    from daily import can_assign, is_before_join, is_inactive_on
+    from main import member_out
 
-    assigns = db.query(Assignment).filter(
-        Assignment.date >= start,
-        Assignment.date <= end,
-    ).all()
-    stored_map = {(row.user_id, row.date): row for row in assigns}
+    stored = {
+        (user_id, day): tag or ""
+        for user_id, day, tag in db.query(
+            Assignment.user_id, Assignment.date, Assignment.tag
+        ).filter(Assignment.date >= start, Assignment.date <= end)
+    }
     suppressed = {
-        (row.user_id, row.date)
-        for row in db.query(SuppressedCarry).filter(
-            SuppressedCarry.date >= start,
-            SuppressedCarry.date <= end,
-        )
+        (user_id, day)
+        for user_id, day in db.query(
+            SuppressedCarry.user_id, SuppressedCarry.date
+        ).filter(SuppressedCarry.date >= start, SuppressedCarry.date <= end)
     }
-    boro_days = {
+    boro_days = [
         row.date
-        for row in db.query(BoroKhanaDay).filter(
-            BoroKhanaDay.date >= start,
-            BoroKhanaDay.date <= end,
-        )
-    }
-    tag_codes = ["MS", "CD"]
+        for row in db.query(BoroKhanaDay.date)
+        .filter(BoroKhanaDay.date >= start, BoroKhanaDay.date <= end)
+        .order_by(BoroKhanaDay.date)
+    ]
     rows = []
     for member in members:
         cells: list[str] = []
         counts: dict[str, int] = {}
-        for cell in cells_for_member(
-            member,
-            days,
-            stored_map,
-            suppressed,
-        ):
-            tag = str(cell.get("tag") or "")
+        default = (member.default_tag or "").upper()
+        for day in days:
+            stamp = (member.id, day)
+            if stamp in stored:
+                tag = stored[stamp]
+            elif stamp in suppressed:
+                tag = ""
+            elif not can_assign(member, day):
+                if (
+                    member.member_type == "civilian"
+                    and str(member.status) == "1"
+                    and not is_before_join(member, day)
+                    and not is_inactive_on(member, day)
+                    and not (member.out_date and day > member.out_date)
+                ):
+                    tag = default or "MS"
+                else:
+                    tag = ""
+            else:
+                tag = default
             cells.append(tag)
             if tag:
                 counts[tag] = counts.get(tag, 0) + 1
-        if not any(cells):
+        # Same roster as Daily RR: active members stay on the grid.
+        # Civilians and inactive members appear only when the month has a tag.
+        if not any(cells) and (
+            member.member_type == "civilian" or str(member.status) != "1"
+        ):
             continue
         rows.append(
             {
-                "member": member_payload(member),
+                "member": member_out(member, lite=True),
                 "days": cells,
                 "tag_counts": counts,
-                "total_days": sum(1 for tag in cells if tag),
+                "total_days": sum(counts.values()),
             }
         )
-    return envelope(
-        {
-            "from": start.isoformat(),
-            "to": end.isoformat(),
-            "dates": [day.isoformat() for day in days],
-            "tag_codes": tag_codes,
-            "rows": rows,
-            "boro_khana_days": [
-                {
-                    "date": day.isoformat(),
-                    "eater_count": sum(
-                        1
-                        for member in members
-                        if member.status == "1"
-                    ),
-                }
-                for day in sorted(boro_days)
-            ],
-        }
-    )
+    day_index = {day: index for index, day in enumerate(days)}
+    data = {
+        "from": start.isoformat(),
+        "to": end.isoformat(),
+        "dates": [day.isoformat() for day in days],
+        "tag_codes": ["MS", "CD"],
+        "rows": rows,
+        "boro_khana_days": [
+            {
+                "date": day.isoformat(),
+                "eater_count": sum(
+                    1
+                    for row in rows
+                    if row["days"][day_index[day]] in {"MS", "CD"}
+                ),
+            }
+            for day in boro_days
+            if day in day_index
+        ],
+    }
+    cache_set(key, data, ttl=120)
+    return envelope(data)
 
 
 @router.get("/api/v1/zk/demo/status")
@@ -1104,9 +1170,15 @@ def zk_punches(date_from: str = "", date_to: str = ""):
 
 @router.get("/api/v1/zk/display")
 def zk_gate_display():
-    """Punch board for the public /device tab. No login."""
+    """Punch board for the public /device tab. No login.
+
+    The punch is already classified when the device sends it. This read
+    returns that board. Rebuilding it here made the screen wait.
+    """
     start_live_watch(SessionLocal)
-    return envelope(apply_saved_shifts(SessionLocal))
+    response = envelope(gate_snapshot())
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @router.get("/api/v1/zk/hazz-camp/display")
@@ -1115,7 +1187,9 @@ def hazz_camp_display():
     from zk_hazz import hazz_snapshot, start_hazz_watch
 
     start_hazz_watch(SessionLocal)
-    return envelope(hazz_snapshot())
+    response = envelope(hazz_snapshot())
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @router.get("/api/v1/zk/gate")

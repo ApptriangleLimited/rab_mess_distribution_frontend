@@ -786,11 +786,17 @@ def _load_shifts(db: Session) -> list[dict]:
 
 
 def _match_shift(punched: datetime, shifts: list[dict]) -> dict | None:
+    """Window that contains this clock.
+
+    Shifts are ordered by start time. If two windows overlap, the later one
+    owns the minute so a running shift is not counted on the shift before it.
+    """
     mins = punched.hour * 60 + punched.minute
+    found = None
     for shift in shifts:
         if _in_window(mins, shift["start_time"], shift["end_time"]):
-            return shift
-    return None
+            found = shift
+    return found
 
 
 def _today_maps(
@@ -1413,7 +1419,7 @@ def _watch_once(db: Session) -> None:
             for attendance in conn.live_capture():
                 if _pause_watch.is_set():
                     break
-                if time.monotonic() - maps_at >= 1:
+                if time.monotonic() - maps_at >= 30:
                     db.expire_all()
                     known_by_key, ms_ids, rfid_by_pin, shifts = _today_maps(db, mess_today())
                     maps_at = time.monotonic()
@@ -1443,7 +1449,7 @@ def _watch_once(db: Session) -> None:
 
         maps_at = 0.0
         while not _pause_watch.is_set():
-            if time.monotonic() - maps_at >= 1:
+            if time.monotonic() - maps_at >= 30:
                 db.expire_all()
                 known_by_key, ms_ids, rfid_by_pin, shifts = _today_maps(db, mess_today())
                 maps_at = time.monotonic()

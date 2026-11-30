@@ -388,6 +388,22 @@ def project_cell(
             "source": "suppressed",
         }
     if not can_assign(member, day):
+        # Civilians stay off Daily RR, but an accepted civilian still eats on
+        # the mess ledger from the default tag (MS when none was saved).
+        if (
+            member.member_type == "civilian"
+            and str(member.status) == "1"
+            and not is_before_join(member, day)
+            and not is_inactive_on(member, day)
+            and not (member.out_date and day > member.out_date)
+        ):
+            tag = (member.default_tag or "MS").upper()
+            return {
+                "member_id": member.id,
+                "date": day.isoformat(),
+                "tag": tag or "MS",
+                "source": "carry",
+            }
         return {
             "member_id": member.id,
             "date": day.isoformat(),

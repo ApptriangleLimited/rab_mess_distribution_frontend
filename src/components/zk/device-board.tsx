@@ -49,14 +49,19 @@ export function DeviceBoard({
   const [error, setError] = useState("");
   const [soundOn, setSoundOn] = useState(false);
   const heardPunch = useRef("");
+  const loading = useRef(false);
 
   const load = useCallback(async () => {
+    if (loading.current) return;
+    loading.current = true;
     try {
       const next = await loadDisplay();
       setData(next);
       setError(next.error || "");
     } catch (err) {
       setError(err instanceof ApiClientError ? err.detail : t("common.tryAgain"));
+    } finally {
+      loading.current = false;
     }
   }, [loadDisplay, t]);
 
@@ -64,7 +69,7 @@ export function DeviceBoard({
     void load();
     const poll = window.setInterval(() => {
       void load();
-    }, 400);
+    }, 200);
     return () => window.clearInterval(poll);
   }, [load]);
 

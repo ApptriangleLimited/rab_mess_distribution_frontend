@@ -7,6 +7,7 @@ import {
   IconLayoutDashboard,
   IconSend,
   IconListDetails,
+  IconChartBar,
   IconScan,
   IconSettings,
   IconTags,
@@ -30,6 +31,13 @@ const CHECKER_TABS = [
     icon: IconListDetails,
     match: (path: string) =>
       path === "/mess/guest-list" || path.startsWith("/mess/guest-list/"),
+  },
+  {
+    href: "/mess/checker/report",
+    labelKey: "nav.checkerReport" as const,
+    icon: IconChartBar,
+    match: (path: string) =>
+      path === "/mess/checker/report" || path.startsWith("/mess/checker/report/"),
   },
 ] as const;
 

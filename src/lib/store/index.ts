@@ -1702,6 +1702,35 @@ export function rememberTagRequestRoutes(routes: AppState["tag_request_routes"])
   listeners.forEach((l) => l());
 }
 
+/** Replace catalog fields with the server row. Does not save them again. */
+export function applyServerCatalog(data: Record<string, unknown>) {
+  const prev = getState();
+  const patch: Partial<AppState> = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (value == null) continue;
+    const current = prev[key as keyof AppState];
+    if (Array.isArray(value) && value.length === 0 && Array.isArray(current) && current.length > 0) {
+      continue;
+    }
+    if (
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      Object.keys(value).length === 0 &&
+      current &&
+      typeof current === "object" &&
+      !Array.isArray(current) &&
+      Object.keys(current as object).length > 0
+    ) {
+      continue;
+    }
+    (patch as Record<string, unknown>)[key] = value;
+  }
+  if (Object.keys(patch).length === 0) return;
+  memory = normalizeState({ ...prev, ...patch });
+  writeStorage(memory);
+  listeners.forEach((l) => l());
+}
+
 export function getState(): AppState {
   if (typeof window !== "undefined" && isCcApiEnabled()) {
     apiBacked = true;

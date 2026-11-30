@@ -43,8 +43,8 @@ import {
   listMessLedger,
 } from "@/lib/api/mess";
 import { isApiEnabled } from "@/lib/api/mode";
-import { canonicalRankName, MESS_LEDGER_TAGS } from "@/lib/constants";
-import { formatDateLong, monthDateBounds } from "@/lib/date";
+import { canonicalRankName, MEMBER_TYPES, MESS_LEDGER_TAGS } from "@/lib/constants";
+import { formatDateLong, monthDateBounds, todayISO } from "@/lib/date";
 import { buildRangeLedger, type LedgerRow } from "@/lib/reports";
 import { useToast } from "@/components/shared/toast-provider";
 import { listBoroKhanaDates } from "@/lib/store/boro-khana";
@@ -55,8 +55,8 @@ import {
   memberMatchesWingFilter,
   memberWingCascade,
 } from "@/lib/store/org-options";
-import { isCivilianMember } from "@/lib/store/users";
-import type { DailyTag, UserStatus } from "@/lib/types";
+import { isCivilianMember, isCockpitMember } from "@/lib/store/users";
+import type { DailyTag, MemberType, UserStatus } from "@/lib/types";
 import { useI18n, useT } from "@/i18n/provider";
 import { cn } from "@/lib/utils";
 
@@ -66,8 +66,15 @@ function isDadRank(rank: string) {
   return canonicalRankName(rank) === "DAD";
 }
 
-function rowHasTag(row: LedgerRow, tag: DailyTag) {
-  return row.days.some((day) => day === tag);
+function countedTags(row: LedgerRow, dates: string[], today: string) {
+  const found = new Set<string>();
+  row.days.forEach((tag, index) => {
+    if (!tag) return;
+    const day = dates[index];
+    if (day && day > today) return;
+    found.add(tag);
+  });
+  return found;
 }
 
 function defaultRange() {
@@ -88,6 +95,7 @@ export default function MessLedgerClient() {
   const [wing, setWing] = useState("all");
   const [tagFilter, setTagFilter] = useState<MessChipFilter>("all");
   const [memberStatus, setMemberStatus] = useState<UserStatus>("1");
+  const [memberType, setMemberType] = useState<MemberType | "all">("all");
   const [dateFrom, setDateFrom] = useState(initial.from);
   const [dateTo, setDateTo] = useState(initial.to);
   const [loading, setLoading] = useState(false);
@@ -191,8 +199,8 @@ export default function MessLedgerClient() {
   const rows = useMemo(() => {
     const query = q.trim().toLowerCase();
     return ledger.rows.filter((row) => {
-      if (!isCivilianMember(row.user)) return false;
       if (row.user.status !== memberStatus) return false;
+      if (memberType !== "all" && row.user.member_type !== memberType) return false;
       if (rank !== "all" && row.user.rank !== rank) return false;
       if (!memberMatchesWingFilter(row.user.wing, wing)) return false;
       if (!query) return true;
@@ -201,73 +209,54 @@ export default function MessLedgerClient() {
         .toLowerCase()
         .includes(query);
     });
-  }, [ledger.rows, q, rank, wing, memberStatus, state.wing_parent]);
+  }, [ledger.rows, q, rank, wing, memberStatus, memberType, state.wing_parent]);
 
   const defaultDates = defaultRange();
   const datesAreDefault =
     dateFrom === defaultDates.from && dateTo === defaultDates.to;
 
-  /** Person-days across selected date range (filtered rows). */
+  /** Same people-counts as Daily RR chips: one member counts once per tag. */
   const totals = useMemo(() => {
+    const today = todayISO();
+    const dates = ledger.columnDates;
     let ms = 0;
     let cd = 0;
     let dad = 0;
     let fr = 0;
     let mfr = 0;
-    const query = q.trim().toLowerCase();
-    const civilFromUsers = state.users.filter((user) => {
-      if (user.approval_status !== "approved") return false;
-      if (user.status !== memberStatus) return false;
-      if (!isCivilianMember(user)) return false;
-      if (rank !== "all" && user.rank !== rank) return false;
-      if (!memberMatchesWingFilter(user.wing, wing)) return false;
-      if (!query) return true;
-      return [user.name, user.personal_id, user.rab_id, user.rank, user.wing]
-        .join(" ")
-        .toLowerCase()
-        .includes(query);
-    }).length;
+    let all = 0;
     for (const row of rows) {
-      if (isDadRank(row.user.rank)) {
-        dad += 1;
-        if (rowHasTag(row, "FR")) fr += 1;
-        if (rowHasTag(row, "MFR")) mfr += 1;
-      }
-      for (const tag of row.days) {
-        if (tag === "MS") ms += 1;
-        else if (tag === "CD") cd += 1;
-      }
+      if (!isCockpitMember(row.user)) continue;
+      all += 1;
+      if (isDadRank(row.user.rank)) dad += 1;
+      const tags = countedTags(row, dates, today);
+      if (tags.has("MS")) ms += 1;
+      if (tags.has("CD")) cd += 1;
+      if (tags.has("FR")) fr += 1;
+      if (tags.has("MFR")) mfr += 1;
     }
-    const civilFromRows = rows.filter((row) => isCivilianMember(row.user)).length;
-    return {
-      ms,
-      cd,
-      all: ms + cd,
-      dad,
-      fr,
-      mfr,
-      civil: civilFromUsers || civilFromRows,
-    };
-  }, [rows, state.users, q, rank, wing, memberStatus, state.wing_parent]);
+    const civil = rows.filter((row) => isCivilianMember(row.user)).length;
+    return { ms, cd, all, dad, fr, mfr, civil };
+  }, [rows, ledger.columnDates]);
 
   const boardRows = useMemo(() => {
+    const today = todayISO();
+    const dates = ledger.columnDates;
     if (tagFilter === "all") return rows;
-    if (tagFilter === "DAD") return rows.filter((row) => isDadRank(row.user.rank));
-    if (tagFilter === "FR") {
+    if (tagFilter === "DAD") {
       return rows.filter(
-        (row) => isDadRank(row.user.rank) && rowHasTag(row, "FR"),
-      );
-    }
-    if (tagFilter === "MFR") {
-      return rows.filter(
-        (row) => isDadRank(row.user.rank) && rowHasTag(row, "MFR"),
+        (row) => isCockpitMember(row.user) && isDadRank(row.user.rank),
       );
     }
     if (tagFilter === "CIVIL") {
       return rows.filter((row) => isCivilianMember(row.user));
     }
-    return rows.filter((row) => row.days.some((d) => d === tagFilter));
-  }, [rows, tagFilter]);
+    return rows.filter(
+      (row) =>
+        isCockpitMember(row.user) &&
+        countedTags(row, dates, today).has(tagFilter),
+    );
+  }, [rows, tagFilter, ledger.columnDates]);
 
   const boardTagCodes = useMemo((): DailyTag[] => {
     if (tagFilter === "FR" || tagFilter === "MFR" || tagFilter === "MS" || tagFilter === "CD") {
@@ -305,9 +294,9 @@ export default function MessLedgerClient() {
     params.set("from", dateFrom);
     params.set("to", dateTo);
     params.set("status", memberStatus);
-    params.set("member_type", "civilian");
+    if (memberType !== "all") params.set("member_type", memberType);
     return `/mess/ledger/print?${params.toString()}`;
-  }, [month, q, rank, wing, dateFrom, dateTo, memberStatus]);
+  }, [month, q, rank, wing, dateFrom, dateTo, memberStatus, memberType]);
 
   const selectedWing = wing !== "all" ? wing : "";
   const cascade = memberWingCascade(selectedWing);
@@ -325,6 +314,7 @@ export default function MessLedgerClient() {
   const filtersActive =
     rank !== "all" ||
     wing !== "all" ||
+    memberType !== "all" ||
     !datesAreDefault ||
     tagFilter !== "all";
 
@@ -475,7 +465,10 @@ export default function MessLedgerClient() {
             label={t("common.dateRange")}
             triggerClassName="min-w-[10rem] w-[10rem] px-2 text-xs"
           />
-          <Select value="civilian">
+          <Select
+            value={memberType}
+            onValueChange={(value) => setMemberType(value as MemberType | "all")}
+          >
             <SelectTrigger
               className={cn(fieldClass, "w-[8.5rem] shrink-0")}
               aria-label={t("cc.fields.memberType")}
@@ -483,7 +476,12 @@ export default function MessLedgerClient() {
               <SelectValue placeholder={t("cc.fields.memberType")} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="civilian">{t("cc.memberTypes.civilian")}</SelectItem>
+              <SelectItem value="all">{t("common.allMemberType")}</SelectItem>
+              {MEMBER_TYPES.filter((item) => item.value !== "guest").map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {t(item.labelKey)}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
           <SettingsRankFilter

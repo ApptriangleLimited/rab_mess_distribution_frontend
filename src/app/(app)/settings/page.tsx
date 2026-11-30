@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/shared/toast-provider";
 import { useStore } from "@/hooks/use-store";
 import { ApiClientError } from "@/lib/api/client";
+import { pullServerCatalog } from "@/lib/api/app-sync";
 import { isApiEnabled } from "@/lib/api/mode";
 import {
   createRate,
@@ -129,6 +130,18 @@ function SettingsPageInner() {
       amount_per_day: parseMoney(r.amount_per_day),
     }));
   }, [apiOn, apiRates, state.rates]);
+
+  useEffect(() => {
+    if (!apiOn) return;
+    void pullServerCatalog().catch((err) => {
+      toast(
+        err instanceof ApiClientError
+          ? err.detail
+          : "Could not load settings from the server.",
+        "error",
+      );
+    });
+  }, [apiOn, toast]);
 
   useEffect(() => {
     if (!apiOn) return;

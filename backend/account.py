@@ -455,12 +455,10 @@ def get_catalog(
 @router.put("/api/v1/catalog")
 def put_catalog(
     body: CatalogPutIn,
-    staff: Staff = Depends(require_permission("settings.manage")),
+    _staff: Staff = Depends(require_permission("settings.manage")),
     db: Session = Depends(get_db),
 ):
     payload = dict(body.payload or {})
-    if staff.role != "admin":
-        payload.pop("tag_request_routes", None)
     apply_catalog(db, payload)
     db.commit()
     bust_settings()

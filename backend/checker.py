@@ -17,8 +17,10 @@ from models import Assignment, GuestMeal, MealShift, Member, Staff, SuppressedCa
 from zk_gate import (
     DHAKA,
     STATUS_ACCEPTED,
+    STATUS_NOT_ALLOWED,
     _load_shifts,
     _match_shift,
+    _parse_punched_at,
     _seconds_until_shift_end,
     _to_min,
     append_checker_punch,
@@ -246,6 +248,157 @@ def checker_board(
     )
 
 
+def _on_day(row: dict, day: str) -> bool:
+    return str(row.get("punched_at") or "").startswith(day)
+
+
+def _shift_for_stamp(raw: str, stored: str, shifts: list[dict]) -> str:
+    """Shift this punch belongs to, from the clock, not a stale saved id.
+
+    A meal during the running window stays on that shift. It is not added
+    onto the shift that already finished.
+    """
+    stamped = _parse_punched_at(raw)
+    if stamped is not None:
+        match = _match_shift(stamped, shifts)
+        if match is not None:
+            return str(match["id"])
+    return str(stored or "")
+
+
+def _guest_shift_id(row: GuestMeal, shifts: list[dict]) -> str:
+    clock = (row.check_in_time or "").strip()
+    return _shift_for_stamp(f"{row.date.isoformat()} {clock}", str(row.shift_id or ""), shifts)
+
+
+def _shift_tone(name: str) -> str:
+    key = (name or "").strip().lower()
+    if "breakfast" in key:
+        return "breakfast"
+    if "lunch" in key:
+        return "lunch"
+    if "dinner" in key:
+        return "dinner"
+    return "other"
+
+
+@router.get("/api/v1/mess/checker/report")
+def checker_report(
+    shift_id: str = Query(""),
+    staff: Staff = Depends(require_roles("mess_checker")),
+    db: Session = Depends(get_db),
+):
+    """Today's meals for this branch: cards, per-shift counts, and the punch log."""
+    branch = _branch(staff)
+    now = datetime.now(DHAKA)
+    day = now.date().isoformat()
+    shifts = _load_shifts(db)
+    names = {str(shift["id"]): str(shift["name"] or shift["id"]) for shift in shifts}
+    running = _match_shift(now, shifts)
+    raw = shift_id.strip()
+    if not raw:
+        raw = str(running["id"]) if running else "all"
+    wanted = "" if raw == "all" else raw
+    punches = [row for row in _branch_rows(branch) if _on_day(row, day)]
+    guest_rows = (
+        db.query(GuestMeal)
+        .filter(GuestMeal.date == now.date(), GuestMeal.branch == branch)
+        .all()
+    )
+
+    def punch_shift(row: dict) -> str:
+        return _shift_for_stamp(
+            str(row.get("punched_at") or ""),
+            str(row.get("shift_id") or ""),
+            shifts,
+        )
+
+    def punch_in_shift(row: dict) -> bool:
+        if not wanted:
+            return True
+        return punch_shift(row) == wanted
+
+    def guest_in_shift(row: GuestMeal) -> bool:
+        if not wanted:
+            return True
+        return _guest_shift_id(row, shifts) == wanted
+
+    chosen_punches = [row for row in punches if punch_in_shift(row)]
+    chosen_guests = [row for row in guest_rows if guest_in_shift(row)]
+    chart_shifts = [shift for shift in shifts if not wanted or str(shift["id"]) == wanted]
+    meals_per_shift = []
+    for shift in chart_shifts:
+        sid = str(shift["id"])
+        accepted = sum(
+            1
+            for row in punches
+            if punch_shift(row) == sid and row.get("status") == STATUS_ACCEPTED
+        )
+        guests = sum(1 for row in guest_rows if _guest_shift_id(row, shifts) == sid)
+        meals_per_shift.append(
+            {
+                "id": sid,
+                "name": names.get(sid, sid),
+                "tone": _shift_tone(names.get(sid, sid)),
+                "meals": accepted + guests,
+            }
+        )
+
+    activity = []
+    for row in chosen_punches:
+        if row.get("status") != STATUS_ACCEPTED:
+            continue
+        sid = punch_shift(row)
+        label = names.get(sid, "") or str(row.get("shift_name") or "")
+        activity.append(
+            {
+                "name": str(row.get("name") or row.get("rab_id") or "").strip() or "—",
+                "at": str(row.get("punched_at") or ""),
+                "shift_id": sid,
+                "shift_name": label,
+                "tone": _shift_tone(label),
+            }
+        )
+    for row in chosen_guests:
+        sid = _guest_shift_id(row, shifts)
+        label = names.get(sid, "")
+        stamp = f"{row.date.isoformat()} {row.check_in_time}".strip()
+        activity.append(
+            {
+                "name": (row.guest_name or "").strip() or "—",
+                "at": stamp,
+                "shift_id": sid,
+                "shift_name": label,
+                "tone": _shift_tone(label),
+            }
+        )
+    activity.sort(key=lambda item: item["at"], reverse=True)
+
+    return envelope(
+        {
+            "date": day,
+            "branch": branch,
+            "shift_id": raw,
+            "shifts": [
+                {"id": str(shift["id"]), "name": names.get(str(shift["id"]), str(shift["id"]))}
+                for shift in shifts
+            ],
+            "stats": {
+                "planned": _planned_ms(db, now.date()),
+                "consumptions": sum(
+                    1 for row in chosen_punches if row.get("status") == STATUS_ACCEPTED
+                ),
+                "duplicates": sum(
+                    1 for row in chosen_punches if row.get("status") == "already_accepted"
+                ),
+                "guests": len(chosen_guests),
+            },
+            "meals_per_shift": meals_per_shift,
+            "activity": activity[:40],
+        }
+    )
+
+
 @router.post("/api/v1/mess/checker/check-in")
 def checker_check_in(
     body: CheckIn,
@@ -266,6 +419,24 @@ def checker_check_in(
         and (member.default_tag or "").upper() == "MS"
     )
     if not civilian_ms and not _is_ms(member, _today_tag(db, member, day)):
+        now, shift = _current_shift(db)
+        punched = now.astimezone(DHAKA).replace(tzinfo=None)
+        append_checker_punch(
+            punched.date().isoformat(),
+            branch,
+            {
+                "name": member.name,
+                "pin": device_pin(member.rab_id) or device_pin(getattr(member, "personal_id", "")),
+                "rab_id": member.rab_id or getattr(member, "personal_id", "") or "",
+                "rfid": "",
+                "punched_at": punched.strftime("%Y-%m-%d %H:%M:%S"),
+                "allowed": False,
+                "status": STATUS_NOT_ALLOWED,
+                "shift_id": shift["id"] if shift else "",
+                "shift_name": shift["name"] if shift else "",
+                "source": "checker",
+            },
+        )
         return envelope({"ok": False, "code": "not_ms", "name": member.name})
     now, shift = _current_shift(db)
     if shift is None:
