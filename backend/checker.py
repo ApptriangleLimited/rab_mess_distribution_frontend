@@ -152,6 +152,30 @@ def _current_shift(db: Session):
     return now, _match_shift(now, shifts)
 
 
+def _holding_shift(now: datetime, shifts: list[dict]) -> dict | None:
+    """Meal the dashboard filter should show.
+
+    A meal stays selected from its start until the next meal starts, including
+    the gap after its window ends. Before the first start of the day, the last
+    meal still holds.
+    """
+    timed: list[tuple[int, dict]] = []
+    for shift in shifts:
+        start = _to_min(str(shift.get("start_time") or ""))
+        if start is None:
+            continue
+        timed.append((start, shift))
+    if not timed:
+        return None
+    timed.sort(key=lambda item: item[0])
+    mins = now.hour * 60 + now.minute
+    chosen = timed[-1][1]
+    for start, shift in timed:
+        if start <= mins:
+            chosen = shift
+    return chosen
+
+
 def _seconds_until_shift_start(now: datetime, shift: dict) -> int:
     start = _to_min(shift["start_time"])
     if start is None:
@@ -294,10 +318,10 @@ def checker_report(
     day = now.date().isoformat()
     shifts = _load_shifts(db)
     names = {str(shift["id"]): str(shift["name"] or shift["id"]) for shift in shifts}
-    running = _match_shift(now, shifts)
+    holding = _holding_shift(now, shifts)
     raw = shift_id.strip()
     if not raw:
-        raw = str(running["id"]) if running else "all"
+        raw = str(holding["id"]) if holding else "all"
     wanted = "" if raw == "all" else raw
     punches = [row for row in _branch_rows(branch) if _on_day(row, day)]
     guest_rows = (

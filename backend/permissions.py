@@ -76,6 +76,7 @@ ROLE_PERMISSIONS = {
         "pritibhoj.manage",
         "meal.view",
         "meal.manage",
+        "settings.manage",
         "notification.view",
         "auth.manage",
         "file.download",

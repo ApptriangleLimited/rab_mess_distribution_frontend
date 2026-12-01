@@ -64,7 +64,7 @@ import autoTable from "jspdf-autotable";
 import { buildRangeLedger, type LedgerRow } from "@/lib/reports";
 import { listGuestMeals } from "@/lib/store/guest-meals";
 import { listMealAssigns } from "@/lib/store/meal-assigns";
-import { isCurrentShift, listMealShifts, mealShiftLabel } from "@/lib/store/meal-shifts";
+import { holdingMealShift, listMealShifts, mealShiftLabel } from "@/lib/store/meal-shifts";
 import {
   formatMemberWing,
   isHqBranchName,
@@ -635,7 +635,7 @@ export default function MessDashboardClient({
   }, []);
   const runningShift = useMemo(() => {
     void shiftClock;
-    return shifts.find((row) => isCurrentShift(row))?.id ?? "all";
+    return holdingMealShift(shifts)?.id ?? "all";
   }, [shifts, shiftClock]);
   useEffect(() => {
     if (!shiftPinned.current) setShift(runningShift);
@@ -716,6 +716,7 @@ export default function MessDashboardClient({
     const dates = eachISODate(range.from, range.to);
     const lines: PersonLine[] = [];
     for (const row of filteredLedgerRows) {
+      if (row.user.status !== "1") continue;
       row.days.forEach((tag, index) => {
         if (tag !== "MS") return;
         const day = dates[index] ?? "";
@@ -813,6 +814,7 @@ export default function MessDashboardClient({
   const ringPlanned = useMemo(() => {
     let count = 0;
     for (const row of filteredLedgerRows) {
+      if (row.user.status !== "1") continue;
       for (const tag of row.days) {
         if (tag === "MS") count += 1;
       }

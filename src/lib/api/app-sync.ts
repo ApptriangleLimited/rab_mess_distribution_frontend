@@ -202,17 +202,19 @@ const syncWaiters: Array<() => void> = [];
 let pendingFlush: Promise<void> | null = null;
 let flushAgain = false;
 
-function canPersistSnapshot() {
-  const role = getSessionFromStorage()?.role;
-  // Mess reads the ledger. It cannot write the settings catalog, and a full
-  // snapshot save from that screen was filling the database pool.
-  if (role === "mess" || role === "mess_checker") return false;
+function sessionCanWrite() {
   return (
     isCcApiEnabled() &&
     Boolean(getAccessToken()) &&
     !isLegacyLiveApi() &&
     !isApiFeatureMissing("snapshot")
   );
+}
+
+function canPersistCatalog() {
+  const role = getSessionFromStorage()?.role;
+  if (role === "mess_checker") return false;
+  return sessionCanWrite();
 }
 
 function catalogSaveRejected(err: unknown) {
@@ -227,17 +229,22 @@ function catalogSaveRejected(err: unknown) {
  * the race or never finished before refresh. */
 async function writeCurrent() {
   const state = getState();
+  const catalogOnly = getSessionFromStorage()?.role === "mess";
   let catalogSaved = false;
   try {
     const saved = await saveCatalog(state);
     applyServerCatalog(saved);
     catalogSaved = true;
   } catch (err) {
+    if (catalogOnly) {
+      console.error("Failed to persist rank catalog", err);
+      throw err;
+    }
     if (!catalogSaveRejected(err)) {
       console.error("Failed to persist rank catalog", err);
     }
   }
-  if (flushAgain) return;
+  if (catalogOnly || flushAgain) return;
   if (catalogSaved) {
     // Catalog is already committed. Keep it out of the member snapshot so a
     // slow snapshot cannot put the old rank list back.
@@ -278,7 +285,7 @@ function startFlush(): Promise<void> {
 
 /** Write catalog (wings, ranks, labels) to Postgres now — not after the 2s debounce. */
 export function persistAppStateNow(_state?: AppState): Promise<void> {
-  if (!canPersistSnapshot()) return Promise.resolve();
+  if (!canPersistCatalog()) return Promise.resolve();
   if (persistTimer) {
     clearTimeout(persistTimer);
     persistTimer = null;
@@ -293,7 +300,7 @@ export function persistAppStateNow(_state?: AppState): Promise<void> {
 }
 
 function schedulePersist(_state: AppState) {
-  if (!canPersistSnapshot()) return;
+  if (!canPersistCatalog()) return;
   if (syncing) {
     persistDirty = true;
     return;

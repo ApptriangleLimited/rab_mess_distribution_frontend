@@ -143,6 +143,29 @@ export function isCurrentShift(shift: MealShift, now = new Date()) {
   );
 }
 
+/**
+ * Shift the dashboards should show. A meal stays selected from its start
+ * until the next meal starts, including the gap after its window ends.
+ * Before the first start of the day, the last meal (dinner) still holds.
+ */
+export function holdingMealShift(shifts: MealShift[], now = new Date()): MealShift | null {
+  const timed = shifts
+    .map((shift) => {
+      const match = shift.start_time.trim().match(/^(\d{2}):(\d{2})/);
+      if (!match) return null;
+      return { shift, start: Number(match[1]) * 60 + Number(match[2]) };
+    })
+    .filter((row): row is { shift: MealShift; start: number } => row !== null)
+    .sort((a, b) => a.start - b.start || a.shift.name.localeCompare(b.shift.name));
+  if (timed.length === 0) return null;
+  const mins = now.getHours() * 60 + now.getMinutes();
+  let chosen = timed[timed.length - 1].shift;
+  for (const row of timed) {
+    if (row.start <= mins) chosen = row.shift;
+  }
+  return chosen;
+}
+
 function normalizeName(name: string) {
   return name.trim().replace(/\s+/g, " ");
 }
