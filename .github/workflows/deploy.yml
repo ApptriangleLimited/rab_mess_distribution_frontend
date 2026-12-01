@@ -16,6 +16,7 @@ jobs:
           host: ${{ secrets.STAGE_HOST }}
           username: ${{ secrets.STAGE_USER }}
           key: ${{ secrets.STAGE_KEY }}
+          command_timeout: 40m
 
           script: |
             set -e
@@ -27,7 +28,7 @@ jobs:
 
             cd ..
 
-            docker compose build api
-            docker compose up -d api
+            docker compose build api web
+            docker compose up -d api web
 
             docker image prune -f

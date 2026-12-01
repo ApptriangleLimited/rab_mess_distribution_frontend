@@ -195,6 +195,11 @@ export function homeForRole(role: Role) {
 export function isRoleAllowed(role: Role, pathname: string) {
   if (pathname.startsWith("/device")) return true;
   if (pathname.startsWith("/settings")) return role !== "mess_checker";
+  // Mess ledger opens a civilian on the Daily member page, including Edit.
+  // The edit screen itself refuses anyone who is not a civilian.
+  if (role === "mess" && pathname.startsWith("/daily/users/")) {
+    return true;
+  }
   if (role === "admin" && pathname.startsWith("/admin/state-reports")) {
     return false;
   }

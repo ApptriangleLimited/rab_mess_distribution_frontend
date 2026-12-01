@@ -865,12 +865,19 @@ def get_member(
 def update_member(
     member_id: str,
     body: MemberIn,
-    staff: Staff = Depends(require_roles(*MEMBER_ROLES)),
+    staff: Staff = Depends(require_roles(*MEMBER_ROLES, "mess")),
     db: Session = Depends(get_db),
 ):
     row = db.get(Member, member_id)
     if row is None:
         raise HTTPException(status_code=404, detail="User not found")
+    if staff.role == "mess" and (
+        (row.member_type or "") != "civilian" or body.member_type != "civilian"
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have permission to perform this action.",
+        )
     take_rejected_member_by_rab(db, body.rab_id)
     if find_member_by_rab(db, body.rab_id, exclude_id=member_id):
         raise HTTPException(status_code=409, detail="A member with this SRB ID already exists")

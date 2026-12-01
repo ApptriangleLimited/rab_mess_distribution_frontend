@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import Link from "next/link";
 import { tagCellClass } from "@/components/daily/register-board";
 import { ListPagination } from "@/components/shared/list-pagination";
 import { usePagination } from "@/hooks/use-pagination";
@@ -46,6 +47,8 @@ type Props = {
   comfortable?: boolean;
   /** Table spacing: default (dense) · medium · comfortable. */
   density?: Density;
+  /** When set, that member's name opens their detail page. */
+  memberHref?: (row: LedgerRow) => string | null;
 };
 
 const DENSITY = {
@@ -118,6 +121,7 @@ export function MonthLedgerBoard({
   previewFuture = false,
   comfortable = false,
   density,
+  memberHref,
   centerColumnTitles = false,
 }: Props) {
   const t = useT();
@@ -452,7 +456,17 @@ export function MonthLedgerBoard({
                           padding: cellPad,
                         }}
                       >
-                        {row.user.name}
+                        {memberHref?.(row) ? (
+                          <Link
+                            href={memberHref(row) as string}
+                            title={row.user.name}
+                            className="block truncate text-primary underline-offset-2 hover:underline"
+                          >
+                            {row.user.name}
+                          </Link>
+                        ) : (
+                          row.user.name
+                        )}
                       </td>
                     </>
                   ) : null}

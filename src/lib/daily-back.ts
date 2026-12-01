@@ -4,12 +4,19 @@ export const DAILY_ROSTER_HREF = "/daily/roster";
 /** Daily RR (cockpit) — name links should return here. */
 export const DAILY_RR_HREF = "/daily/tags";
 
-/** Only allow in-app Daily paths so `back` cannot leave /daily. */
+/** Daily paths, plus the mess ledger when a civilian name opened the member. */
 export function safeDailyBack(raw: string | null | undefined): string {
   const value = (raw || "").trim();
-  if (!value.startsWith("/daily")) return DAILY_ROSTER_HREF;
   if (value.startsWith("//") || value.includes("://")) return DAILY_ROSTER_HREF;
-  return value;
+  if (value.startsWith("/daily")) return value;
+  if (value === "/mess/ledger" || value.startsWith("/mess/ledger?")) return value;
+  return DAILY_ROSTER_HREF;
+}
+
+/** Mess ledger civilian name → the same member detail Daily RR opens. */
+export function messLedgerMemberHref(id: string): string {
+  const path = `/daily/users/${encodeURIComponent(id)}`;
+  return `${path}?back=${encodeURIComponent("/mess/ledger")}`;
 }
 
 export function dailyUserHref(id: string, back?: string): string {

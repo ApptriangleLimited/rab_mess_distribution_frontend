@@ -16,6 +16,7 @@ import { UserDetail } from "@/components/users/user-detail";
 import { MemberAcceptActions } from "@/components/users/member-accept-actions";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/shared/toast-provider";
+import { useSession } from "@/hooks/use-session";
 import { useStore } from "@/hooks/use-store";
 import { ApiClientError } from "@/lib/api/client";
 import { notifyCcDataChange, onCcDataChange } from "@/lib/api/cc-events";
@@ -44,7 +45,9 @@ function DailyUserDetail() {
   const router = useRouter();
   const backHref = safeDailyBack(useSearchParams().get("back"));
   const { toast } = useToast();
+  const { session } = useSession();
   const state = useStore();
+  const readOnly = session?.role === "mess";
   const apiOn = isDailyApiEnabled();
   const [apiUser, setApiUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(apiOn);
@@ -158,6 +161,7 @@ function DailyUserDetail() {
   }
 
   const isApproved = user.approval_status === "approved";
+  const messCivilianEdit = readOnly && user.member_type === "civilian";
 
   async function onDefaultTag(tag: DailyTag) {
     if (!user || busy) return;
@@ -209,6 +213,19 @@ function DailyUserDetail() {
             </Button>
           }
           actions={
+            messCivilianEdit ? (
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="rounded-lg"
+              >
+                <Link href={dailyUserEditHref(user.id, backHref)}>
+                  <IconPencil className="h-3.5 w-3.5" />
+                  {t("common.edit")}
+                </Link>
+              </Button>
+            ) : readOnly ? null : (
             <MemberAcceptActions
               user={user}
               withTag
@@ -228,12 +245,13 @@ function DailyUserDetail() {
                 </Button>
               }
             />
+            )
           }
         />
 
         <UserDetail user={user} />
 
-        {isApproved ? (
+        {isApproved && !readOnly ? (
           <SectionCard>
             <div className="flex flex-col gap-4">
               {user.member_type !== "civilian" ? (

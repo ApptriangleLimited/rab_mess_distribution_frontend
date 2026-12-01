@@ -44,6 +44,7 @@ import {
 } from "@/lib/api/mess";
 import { isApiEnabled } from "@/lib/api/mode";
 import { canonicalRankName, MEMBER_TYPES, MESS_LEDGER_TAGS } from "@/lib/constants";
+import { messLedgerMemberHref } from "@/lib/daily-back";
 import { formatDateLong, monthDateBounds, todayISO } from "@/lib/date";
 import { buildRangeLedger, type LedgerRow } from "@/lib/reports";
 import { useToast } from "@/components/shared/toast-provider";
@@ -546,6 +547,9 @@ export default function MessLedgerClient() {
             columnDates={ledger.columnDates}
             showAllColumn={tagFilter === "all"}
             previewFuture
+            memberHref={(row) =>
+              isCivilianMember(row.user) ? messLedgerMemberHref(row.user.id) : null
+            }
           />
         )}
       </motion.div>

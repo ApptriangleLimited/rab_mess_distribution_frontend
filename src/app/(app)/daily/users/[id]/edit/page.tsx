@@ -16,12 +16,13 @@ import {
   type UserFormValues,
 } from "@/components/users/user-form";
 import { useToast } from "@/components/shared/toast-provider";
+import { useSession } from "@/hooks/use-session";
 import { useStore } from "@/hooks/use-store";
 import { ApiClientError } from "@/lib/api/client";
 import { notifyCcDataChange } from "@/lib/api/cc-events";
 import { getMember, memberToUser, updateMember } from "@/lib/api/members";
 import { isDailyApiEnabled } from "@/lib/api/mode";
-import { findUserByRabId, updateUser } from "@/lib/store/users";
+import { findUserByRabId, isCivilianMember, updateUser } from "@/lib/store/users";
 import { dailyUserHref, safeDailyBack } from "@/lib/daily-back";
 import { useT } from "@/i18n/provider";
 import type { User } from "@/lib/types";
@@ -39,6 +40,7 @@ function DailyEditUser() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
   const { toast } = useToast();
+  const { session, ready } = useSession();
   const state = useStore();
   const apiOn = isDailyApiEnabled();
   const [apiUser, setApiUser] = useState<User | null>(null);
@@ -77,8 +79,15 @@ function DailyEditUser() {
   const user = apiOn
     ? apiUser
     : (state.users.find((u) => u.id === params.id) ?? null);
+  const messEditingOther =
+    ready && !!user && session?.role === "mess" && !isCivilianMember(user);
+
+  useEffect(() => {
+    if (messEditingOther) router.replace(detailHref);
+  }, [messEditingOther, detailHref, router]);
 
   async function onSubmit(values: UserFormValues) {
+    if (session?.role === "mess" && user && !isCivilianMember(user)) return;
     if (!user || busy) return;
     if (!values.name.trim()) {
       toast(t("cc.nameRequired"), "error");
@@ -136,6 +145,16 @@ function DailyEditUser() {
             <Link href={backHref}>{t("common.back")}</Link>
           </Button>
         </SectionCard>
+      </PagePane>
+    );
+  }
+
+  if (!ready || messEditingOther) {
+    return (
+      <PagePane>
+        <p className="py-10 text-center text-sm text-neutral-500">
+          {t("common.loading")}
+        </p>
       </PagePane>
     );
   }
