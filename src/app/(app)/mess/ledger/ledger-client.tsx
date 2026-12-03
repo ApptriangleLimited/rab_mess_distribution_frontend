@@ -205,7 +205,14 @@ export default function MessLedgerClient() {
       if (rank !== "all" && row.user.rank !== rank) return false;
       if (!memberMatchesWingFilter(row.user.wing, wing)) return false;
       if (!query) return true;
-      return [row.user.name, row.user.personal_id, row.user.rab_id, row.user.rank, row.user.wing]
+      return [
+        row.user.name,
+        row.user.personal_id,
+        row.user.rab_id,
+        row.user.rfid,
+        row.user.rank,
+        row.user.wing,
+      ]
         .join(" ")
         .toLowerCase()
         .includes(query);
@@ -373,7 +380,7 @@ export default function MessLedgerClient() {
         <SearchFilterBar
           search={q}
           onSearchChange={setQ}
-          searchPlaceholder={t("cc.searchPlaceholder")}
+          searchPlaceholder={t("mess.ledgerSearch")}
           searchClassName="w-44 sm:w-48"
           filtersActive={filtersActive}
           wrapTiles

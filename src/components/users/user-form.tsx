@@ -254,6 +254,25 @@ export function UserForm({
   const isCivilian = values.member_type === "civilian";
   const isGuest = values.member_type === "guest";
   const isPermanent = values.member_type === "permanent";
+  const rankOptions = useMemo(() => {
+    const base = [...ranks];
+    if (isCivilian) {
+      for (const rank of forceRanks) {
+        if (!base.some((item) => item.toLowerCase() === rank.toLowerCase())) {
+          base.push(rank);
+        }
+      }
+    }
+    const current = values.rank.trim();
+    if (current && !base.some((item) => item === current)) base.unshift(current);
+    return base;
+  }, [ranks, forceRanks, isCivilian, values.rank]);
+  const forceOptions = useMemo(() => {
+    const list = [...forces];
+    const current = values.force.trim();
+    if (current && !list.includes(current)) list.unshift(current);
+    return list;
+  }, [forces, values.force]);
 
   function settingsRankLabel(rank: string) {
     const official = rankOfficialName(rank, rank_labels);
@@ -273,12 +292,13 @@ export function UserForm({
   const rankField = (
     <Field label={t("cc.fields.srbRank")} required>
       <SearchableSelect
-        options={ranks}
+        options={rankOptions}
         value={values.rank}
         onChange={(v) => patch("rank", v)}
         getOptionLabel={settingsRankLabel}
         placeholder={t("cc.selectRank")}
         triggerClassName={selectTriggerClass}
+        allowCustom={isCivilian}
       />
     </Field>
   );
@@ -339,7 +359,8 @@ export function UserForm({
         placeholder={t("cc.selectForceRank")}
         emptyLabel={t("settings.forceRanksEmpty")}
         triggerClassName={selectTriggerClass}
-        disabled={!values.force}
+        disabled={!values.force && !isCivilian}
+        allowCustom={isCivilian}
       />
     </Field>
   );
@@ -808,6 +829,7 @@ export function UserForm({
                   value={values.force || "__none__"}
                   onValueChange={(v) => {
                     const next = v === "__none__" ? "" : v;
+                    if (next && !forceOptions.includes(next)) return;
                     setValues((prev) => ({
                       ...prev,
                       force: next,
@@ -820,7 +842,7 @@ export function UserForm({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">—</SelectItem>
-                    {forces.map((f) => (
+                    {forceOptions.map((f) => (
                       <SelectItem key={f} value={f}>
                         {f}
                       </SelectItem>

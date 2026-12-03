@@ -26,6 +26,8 @@ type Props = {
   disabled?: boolean;
   contentClassName?: string;
   ariaLabel?: string;
+  /** Keep a rank that is not already in the list. Enter uses the typed text. */
+  allowCustom?: boolean;
 };
 
 export function SearchableSelect({
@@ -41,6 +43,7 @@ export function SearchableSelect({
   disabled = false,
   contentClassName,
   ariaLabel,
+  allowCustom = false,
 }: Props) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -64,6 +67,18 @@ export function SearchableSelect({
       return hay.includes(query) || opt.toLowerCase().includes(query);
     });
   }, [allOptions, q, getOptionLabel]);
+
+  const typed = q.trim().replace(/\s+/g, " ");
+  const exactOption = typed
+    ? allOptions.find((opt) => opt.toLowerCase() === typed.toLowerCase())
+    : undefined;
+  const showCustom = Boolean(allowCustom && typed && !exactOption);
+
+  function choose(next: string) {
+    onChange(next);
+    setOpen(false);
+    setQ("");
+  }
 
   return (
     <Popover
@@ -109,12 +124,30 @@ export function SearchableSelect({
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              e.stopPropagation();
+              if (exactOption) choose(exactOption);
+              else if (showCustom) choose(typed);
+            }}
             placeholder={searchPlaceholder || t("common.search")}
             className="h-9 rounded-lg pl-8"
             autoFocus
           />
         </div>
         <ul className="max-h-56 overflow-auto custom-scrollbar">
+          {showCustom ? (
+            <li>
+              <button
+                type="button"
+                className="flex w-full whitespace-nowrap rounded-md px-2 py-1.5 text-left text-sm font-medium text-primary hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                onClick={() => choose(typed)}
+              >
+                {typed}
+              </button>
+            </li>
+          ) : null}
           {clearLabel ? (
             <li>
               <button
@@ -123,17 +156,13 @@ export function SearchableSelect({
                   "flex w-full whitespace-nowrap rounded-md px-2 py-1.5 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800",
                   !value && "bg-neutral-100 dark:bg-neutral-800",
                 )}
-                onClick={() => {
-                  onChange("");
-                  setOpen(false);
-                  setQ("");
-                }}
+                onClick={() => choose("")}
               >
                 {clearLabel}
               </button>
             </li>
           ) : null}
-          {filtered.length === 0 ? (
+          {filtered.length === 0 && !showCustom ? (
             <li className="px-2 py-3 text-center text-xs text-neutral-500">
               {emptyLabel || t("common.noResults")}
             </li>
@@ -146,11 +175,7 @@ export function SearchableSelect({
                     "flex w-full whitespace-nowrap rounded-md px-2 py-1.5 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800",
                     value === opt && "bg-neutral-100 dark:bg-neutral-800",
                   )}
-                  onClick={() => {
-                    onChange(opt);
-                    setOpen(false);
-                    setQ("");
-                  }}
+                  onClick={() => choose(opt)}
                 >
                   {label(opt)}
                 </button>

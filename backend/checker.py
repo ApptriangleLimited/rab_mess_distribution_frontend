@@ -237,13 +237,10 @@ def checker_board(
     now = datetime.now(DHAKA)
     shifts = _load_shifts(db)
     shift = _match_shift(now, shifts)
+    holding = _holding_shift(now, shifts)
+    wanted = str(holding["id"]) if holding else ""
     day = now.date()
-    rows = _branch_rows(branch)
-    guests = (
-        db.query(GuestMeal)
-        .filter(GuestMeal.date == day, GuestMeal.branch == branch)
-        .count()
-    )
+    _punches, _guest_rows, stats = _cards_for_shift(db, branch, day, shifts, wanted)
     return envelope(
         {
             "branch": branch,
@@ -262,12 +259,8 @@ def checker_board(
                 "seconds_left": _seconds_until_shift_end(now, shift),
             },
             "next_shift": _next_shift_brief(now, shifts, shift),
-            "stats": {
-                "planned": _planned_ms(db, day),
-                "consumptions": sum(1 for row in rows if row.get("status") == STATUS_ACCEPTED),
-                "duplicates": sum(1 for row in rows if row.get("status") == "already_accepted"),
-                "guests": int(guests),
-            },
+            "count_shift": _shift_brief(holding),
+            "stats": stats,
         }
     )
 
@@ -293,6 +286,45 @@ def _shift_for_stamp(raw: str, stored: str, shifts: list[dict]) -> str:
 def _guest_shift_id(row: GuestMeal, shifts: list[dict]) -> str:
     clock = (row.check_in_time or "").strip()
     return _shift_for_stamp(f"{row.date.isoformat()} {clock}", str(row.shift_id or ""), shifts)
+
+
+def _cards_for_shift(
+    db: Session,
+    branch: str,
+    day: date,
+    shifts: list[dict],
+    wanted: str,
+) -> tuple[list[dict], list[GuestMeal], dict]:
+    """Today's card counts for one meal.
+
+    `wanted` is the meal that holds from its start until the next meal starts.
+    An empty value keeps every meal.
+    """
+    punches = [row for row in _branch_rows(branch) if _on_day(row, day.isoformat())]
+    guest_rows = (
+        db.query(GuestMeal)
+        .filter(GuestMeal.date == day, GuestMeal.branch == branch)
+        .all()
+    )
+    if wanted:
+        punches = [
+            row
+            for row in punches
+            if _shift_for_stamp(
+                str(row.get("punched_at") or ""),
+                str(row.get("shift_id") or ""),
+                shifts,
+            )
+            == wanted
+        ]
+        guest_rows = [row for row in guest_rows if _guest_shift_id(row, shifts) == wanted]
+    stats = {
+        "planned": _planned_ms(db, day),
+        "consumptions": sum(1 for row in punches if row.get("status") == STATUS_ACCEPTED),
+        "duplicates": sum(1 for row in punches if row.get("status") == "already_accepted"),
+        "guests": len(guest_rows),
+    }
+    return punches, guest_rows, stats
 
 
 def _shift_tone(name: str) -> str:
@@ -323,11 +355,8 @@ def checker_report(
     if not raw:
         raw = str(holding["id"]) if holding else "all"
     wanted = "" if raw == "all" else raw
-    punches = [row for row in _branch_rows(branch) if _on_day(row, day)]
-    guest_rows = (
-        db.query(GuestMeal)
-        .filter(GuestMeal.date == now.date(), GuestMeal.branch == branch)
-        .all()
+    punches, guest_rows, card_stats = _cards_for_shift(
+        db, branch, now.date(), shifts, wanted
     )
 
     def punch_shift(row: dict) -> str:
@@ -337,18 +366,8 @@ def checker_report(
             shifts,
         )
 
-    def punch_in_shift(row: dict) -> bool:
-        if not wanted:
-            return True
-        return punch_shift(row) == wanted
-
-    def guest_in_shift(row: GuestMeal) -> bool:
-        if not wanted:
-            return True
-        return _guest_shift_id(row, shifts) == wanted
-
-    chosen_punches = [row for row in punches if punch_in_shift(row)]
-    chosen_guests = [row for row in guest_rows if guest_in_shift(row)]
+    chosen_punches = punches
+    chosen_guests = guest_rows
     chart_shifts = [shift for shift in shifts if not wanted or str(shift["id"]) == wanted]
     meals_per_shift = []
     for shift in chart_shifts:
@@ -407,16 +426,7 @@ def checker_report(
                 {"id": str(shift["id"]), "name": names.get(str(shift["id"]), str(shift["id"]))}
                 for shift in shifts
             ],
-            "stats": {
-                "planned": _planned_ms(db, now.date()),
-                "consumptions": sum(
-                    1 for row in chosen_punches if row.get("status") == STATUS_ACCEPTED
-                ),
-                "duplicates": sum(
-                    1 for row in chosen_punches if row.get("status") == "already_accepted"
-                ),
-                "guests": len(chosen_guests),
-            },
+            "stats": card_stats,
             "meals_per_shift": meals_per_shift,
             "activity": activity[:40],
         }

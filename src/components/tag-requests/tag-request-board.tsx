@@ -432,6 +432,7 @@ export function TagRequestBoard({
     const headers = [
       "SL",
       t("cc.fields.rabId"),
+      t("cc.fields.personalId"),
       t("cc.fields.rank"),
       t("cc.fields.name"),
       t("cc.fields.wing"),
@@ -457,6 +458,7 @@ export function TagRequestBoard({
     const cells = [
       String(index + 1),
       user.rab_id || "—",
+      user.personal_id || "—",
       user.rank || "—",
       user.name || "—",
       formatMemberWing(user.wing) || user.wing || "—",
@@ -878,6 +880,7 @@ export function TagRequestBoard({
                 <thead className="bg-gradient-to-r from-primary/[0.07] via-sky-50/70 to-teal-50/50 text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-600 dark:from-primary/15 dark:via-neutral-900 dark:to-neutral-900 dark:text-neutral-400">
                   <tr>
                     <th className="px-4 py-3.5">{t("cc.fields.rabId")}</th>
+                    <th className="px-4 py-3.5">{t("cc.fields.personalId")}</th>
                     <th className="px-4 py-3.5">{t("cc.fields.rank")}</th>
                     <th className="px-4 py-3.5">{t("cc.fields.name")}</th>
                     <th className="px-4 py-3.5">{t("cc.fields.wing")}</th>
@@ -1054,6 +1057,9 @@ function RequestRow({
     <tr className="border-t border-neutral-100 dark:border-neutral-800">
       <td className="px-4 py-3 font-mono text-xs text-neutral-600 dark:text-neutral-400">
         {user.rab_id}
+      </td>
+      <td className="px-4 py-3 font-mono text-xs text-neutral-600 dark:text-neutral-400">
+        {user.personal_id || "—"}
       </td>
       <td className="px-4 py-3 text-sm text-neutral-700 dark:text-neutral-300">
         {user.rank || "—"}

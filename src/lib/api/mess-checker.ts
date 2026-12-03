@@ -23,6 +23,11 @@ export type CheckerBoard = {
     end_time: string;
     seconds_until?: number;
   } | null;
+  /** Meal the cards count: from its start until the next meal starts. */
+  count_shift?: {
+    id: string;
+    name: string;
+  } | null;
   stats: {
     planned: number;
     consumptions: number;

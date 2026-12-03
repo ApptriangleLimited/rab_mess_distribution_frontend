@@ -202,7 +202,11 @@ export default function MessCheckPage() {
     }
   }
 
-  const shiftName = board?.shift?.name || board?.next_shift?.name || t("mess.checker.noShift");
+  const shiftName =
+    board?.count_shift?.name ||
+    board?.shift?.name ||
+    board?.next_shift?.name ||
+    t("mess.checker.noShift");
   const branchName =
     board?.branch_label ||
     (session?.desk === "haji" ? "Haji Camp" : session?.desk === "hq" ? "SRB HQ" : "");

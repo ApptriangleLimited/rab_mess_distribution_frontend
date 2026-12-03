@@ -471,6 +471,14 @@ def upsert_member(db: Session, raw: dict) -> None:
 
     member_id = str(raw.get("id") or new_id("u"))
     row = db.get(Member, member_id)
+    incoming_type = str(raw.get("member_type") or "")
+    # Civilians are saved only through the member form. A browser snapshot
+    # still carries the old rank and was putting Civil / the previous force
+    # rank back after the mess desk saved a new one.
+    if incoming_type == "civilian" or (
+        row is not None and (row.member_type or "") == "civilian"
+    ):
+        return
     if row is None:
         row = Member(id=member_id)
         db.add(row)
