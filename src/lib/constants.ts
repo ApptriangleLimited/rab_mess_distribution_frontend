@@ -199,9 +199,15 @@ export const LEGACY_FORM1_WINGS = [
 ] as const;
 
 /**
- * Admin & Finance Wing children (short = stored). Serial 1–15 from the
- * official Admin list.
+ * Admin & Finance Wing children (short = stored). Serial 1–16 from the
+ * official Admin list. New Mem Br is the fixed branch for member type New.
  */
+export const NEW_MEMBER_BRANCH = "New Mem Br";
+
+export function isNewMemberBranch(wing: string): boolean {
+  return canonicalWingName(wing).toLowerCase() === NEW_MEMBER_BRANCH.toLowerCase();
+}
+
 export const ADMIN_SUB_WINGS = [
   "DG Office",
   "ADG (Ops) Office",
@@ -218,6 +224,7 @@ export const ADMIN_SUB_WINGS = [
   "Dev Br",
   "Wksp Br",
   "HQ Br",
+  NEW_MEMBER_BRANCH,
 ] as const;
 
 /**
@@ -310,6 +317,7 @@ export const WING_LABELS: Record<string, string> = {
   "Dev Br": "Development Branch",
   "Wksp Br": "Central Workshop Branch",
   "HQ Br": "Headquarters Branch",
+  "New Mem Br": "New Member Branch",
   HQ: "Headquarter",
   "HQ Office": "Headquarters Office",
   "SY Br": "Security Branch",
@@ -349,6 +357,7 @@ export const WING_LABELS_BN: Record<string, string> = {
   "Dev Br": "উন্নয়ন শাখা",
   "Wksp Br": "কেন্দ্রীয় ওয়ার্কশপ শাখা",
   "HQ Br": "সদর দপ্তর শাখা",
+  "New Mem Br": "নতুন সদস্য শাখা",
   HQ: "সদর",
   "HQ Office": "সদর দপ্তর অফিস",
   "SY Br": "নিরাপত্তা শাখা",
@@ -358,7 +367,7 @@ export const WING_LABELS_BN: Record<string, string> = {
   "New Temp Att": "নতুন অস্থায়ী সংযুক্ত",
 };
 
-/** Official serials: mains 1–10, Admin children 1–15, HQ children 1–7. */
+/** Official serials: mains 1–10, Admin children 1–16, HQ children 1–7. */
 export const WING_CATALOG_SERIALS: Record<string, number> = {
   ...Object.fromEntries(WINGS.map((wing, i) => [wing, i + 1])),
   ...Object.fromEntries(ADMIN_SUB_WINGS.map((wing, i) => [wing, i + 1])),
@@ -1104,7 +1113,6 @@ const SRB_TO_FORCE_RANK: Record<string, Partial<Record<(typeof FORCES)[number], 
 };
 
 export function defaultForceRankForSrb(force: string, srbRank: string): string {
-  if (force === "Civilian") return "S A EB";
   return (
     SRB_TO_FORCE_RANK[srbRank]?.[force as (typeof FORCES)[number]] ?? ""
   );

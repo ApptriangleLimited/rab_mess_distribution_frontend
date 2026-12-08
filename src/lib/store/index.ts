@@ -1960,6 +1960,30 @@ function ensureTrustFirewoodAssignments(
   return missing.length ? [...assignments, ...missing] : assignments;
 }
 
+function forceRanksKeepingExtras(
+  forces: string[],
+  extras: Record<string, string[]>,
+  removed: Record<string, string[]>,
+): Record<string, string[]> {
+  const defaults = defaultForceRanks(forces);
+  const out: Record<string, string[]> = {};
+  for (const force of forces) {
+    const removedSet = new Set(
+      (removed[force] ?? []).map((rank) => rank.toLowerCase()),
+    );
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const rank of [...(defaults[force] ?? []), ...(extras[force] ?? [])]) {
+      const key = rank.toLowerCase();
+      if (!key || removedSet.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      list.push(rank);
+    }
+    out[force] = list;
+  }
+  return out;
+}
+
 function normalizeState(state: AppState): AppState {
   const member_banks = ensureMemberBanks(state.member_banks);
   const bankSet = new Map(
@@ -2144,7 +2168,7 @@ function normalizeState(state: AppState): AppState {
         ) ||
         isUniformLegacyForceRanks(state.force_ranks, forces, ranks)
       ) {
-        return defaultForceRanks(forces);
+        return forceRanksKeepingExtras(forces, extras, removed);
       }
       const existing = ensureForceRanks(
         state.force_ranks,
@@ -2155,7 +2179,7 @@ function normalizeState(state: AppState): AppState {
       );
       const anyAssigned = forces.some((f) => (existing[f] ?? []).length > 0);
       if (!anyAssigned) {
-        return defaultForceRanks(forces);
+        return forceRanksKeepingExtras(forces, extras, removed);
       }
       return existing;
     })(),

@@ -728,6 +728,8 @@ def list_members(
     wing: str | None = None,
     wing_family: str | None = None,
     rank: str | None = None,
+    force: str | None = None,
+    force_rank: str | None = None,
     member_type: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
@@ -757,7 +759,7 @@ def list_members(
         query = query.filter(Member.status == status)
     if approval and approval != "all":
         query = query.filter(Member.approval_status == normalize_approval(approval, approval))
-    else:
+    elif not (force_rank and force_rank.strip() and force_rank != "all"):
         query = query.filter(Member.approval_status != "rejected")
     if wing and wing != "all":
         if str(wing_family or "").lower() in {"1", "true", "yes"}:
@@ -767,6 +769,25 @@ def list_members(
             query = query.filter(Member.wing == wing)
     if rank and rank != "all":
         query = query.filter(Member.rank == rank)
+    if force and force != "all":
+        force_key = force.strip().lower()
+        if force_rank and force_rank.strip() and force_rank != "all":
+            query = query.filter(
+                or_(
+                    func.lower(Member.force) == force_key,
+                    func.coalesce(Member.force, "") == "",
+                )
+            )
+        else:
+            query = query.filter(func.lower(Member.force) == force_key)
+    if force_rank and force_rank != "all":
+        rank_key = force_rank.strip().lower()
+        query = query.filter(
+            or_(
+                func.lower(Member.force_rank) == rank_key,
+                func.lower(Member.rank) == rank_key,
+            )
+        )
     if member_type and member_type != "all":
         query = query.filter(Member.member_type == member_type)
     if date_from or date_to:
@@ -786,6 +807,8 @@ def list_members(
         wing=wing,
         wing_family=wing_family,
         rank=rank,
+        force=force,
+        force_rank=force_rank,
         member_type=member_type,
         hide_civilian=0,
         date_from=str(date_from) if date_from else None,

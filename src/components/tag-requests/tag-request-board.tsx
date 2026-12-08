@@ -84,12 +84,13 @@ function shownFromTag(req: TagRequest, user: User): DailyTag | "" {
 }
 
 type Mode = "daily" | "cc" | "ration" | "consume" | "mess" | "admin";
-type BoardTab = "inbox" | "history";
+type BoardTab = "inbox" | "history" | "rejected";
 type HistoryView = "all" | "updated" | "rejected";
 type QueueFilter = TagRequestQueue | "all";
 
 function requestStatusParam(tab: BoardTab, historyView: HistoryView) {
   if (tab === "inbox") return "requested";
+  if (tab === "rejected") return "rejected";
   if (historyView === "updated") return "updated";
   if (historyView === "rejected") return "rejected";
   return "history";
@@ -101,6 +102,7 @@ function matchesBoardTab(
   historyView: HistoryView,
 ) {
   if (tab === "inbox") return status === "requested";
+  if (tab === "rejected") return status === "rejected";
   if (historyView === "updated") return status === "updated";
   if (historyView === "rejected") return status === "rejected";
   return status === "updated" || status === "rejected";
@@ -524,14 +526,17 @@ export function TagRequestBoard({
     return collected;
   }
 
+  function listTitle() {
+    if (boardTab === "rejected") return t("tagRequest.rejectedTitle");
+    if (boardTab === "history") return t("tagRequest.historyTitle");
+    return t("tagRequest.inboxTitle");
+  }
+
   async function onPrintList() {
     try {
       const list = await loadExportRows();
       printTagRequestList({
-        title:
-          boardTab === "history"
-            ? t("tagRequest.historyTitle")
-            : t("tagRequest.inboxTitle"),
+        title: listTitle(),
         headers: exportHeaders(),
         rows: list.map((row, i) => exportCells(row.req, row.user, i)),
       });
@@ -547,16 +552,15 @@ export function TagRequestBoard({
     try {
       const list = await loadExportRows();
       downloadTagRequestPdf({
-        title:
-          boardTab === "history"
-            ? t("tagRequest.historyTitle")
-            : t("tagRequest.inboxTitle"),
+        title: listTitle(),
         headers: exportHeaders(),
         rows: list.map((row, i) => exportCells(row.req, row.user, i)),
         filename:
-          boardTab === "history"
-            ? "tag-request-history.pdf"
-            : "tag-requests.pdf",
+          boardTab === "rejected"
+            ? "tag-request-rejected.pdf"
+            : boardTab === "history"
+              ? "tag-request-history.pdf"
+              : "tag-requests.pdf",
       });
     } catch (err) {
       toast(
@@ -668,12 +672,13 @@ export function TagRequestBoard({
         <div
           role="tablist"
           aria-label={t("tagRequest.boardTabs")}
-          className="grid grid-cols-2 gap-2 rounded-2xl border border-neutral-200/80 bg-gradient-to-br from-white via-neutral-50 to-emerald-50/40 p-1.5 shadow-[0_8px_28px_-18px_rgba(15,23,42,0.35)] dark:border-neutral-800 dark:from-neutral-950 dark:via-neutral-950 dark:to-neutral-900"
+          className="grid grid-cols-3 gap-2 rounded-2xl border border-neutral-200/80 bg-gradient-to-br from-white via-neutral-50 to-emerald-50/40 p-1.5 shadow-[0_8px_28px_-18px_rgba(15,23,42,0.35)] dark:border-neutral-800 dark:from-neutral-950 dark:via-neutral-950 dark:to-neutral-900"
         >
           {(
             [
               ["inbox", t("tagRequest.inbox"), requestedCount],
               ["history", t("tagRequest.history"), historyCount],
+              ["rejected", t("tagRequest.rejected"), rejectedCount],
             ] as const
           ).map(([id, label, count]) => (
             <button
@@ -691,6 +696,8 @@ export function TagRequestBoard({
             >
               {id === "inbox" ? (
                 <IconSend className="h-4 w-4" />
+              ) : id === "rejected" ? (
+                <IconX className="h-4 w-4" />
               ) : (
                 <IconHistory className="h-4 w-4" />
               )}
@@ -712,7 +719,15 @@ export function TagRequestBoard({
           wrapTiles={false}
           className="border-primary/10 bg-gradient-to-br from-white via-white to-emerald-50/40 shadow-sm dark:from-neutral-900 dark:via-neutral-900 dark:to-neutral-900"
           tiles={
-            boardTab === "history" ? (
+            boardTab === "rejected" ? (
+              <StatChip
+                icon={<IconX className="h-3 w-3" />}
+                label={t("tagRequest.rejected")}
+                value={String(rejectedCount)}
+                tone="rose"
+                selected
+              />
+            ) : boardTab === "history" ? (
               <>
                 <StatChip
                   icon={<IconHistory className="h-3 w-3" />}
@@ -858,7 +873,9 @@ export function TagRequestBoard({
         ) : page.total === 0 ? (
           <EmptyState
             title={
-              boardTab === "history"
+              boardTab === "rejected"
+                ? t("tagRequest.emptyRejected")
+                : boardTab === "history"
                 ? t("tagRequest.emptyHistory")
                 : mode === "admin"
                   ? t("tagRequest.emptyAdmin")

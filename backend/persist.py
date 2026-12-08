@@ -221,7 +221,7 @@ def seed_persist() -> None:
             for item in (
                 ("breakfast", "Breakfast", "06:00", "09:00"),
                 ("lunch", "Lunch", "12:00", "15:00"),
-                ("dinner", "Dinner", "19:00", "22:00"),
+                ("dinner", "Dinner", "18:00", "22:00"),
             ):
                 db.add(
                     MealShift(
@@ -234,6 +234,11 @@ def seed_persist() -> None:
                         updated_at=now,
                     )
                 )
+        dinner = db.get(MealShift, "dinner")
+        stock_start = str(dinner.start_time or "").strip() in {"19:00", "19:00:00"} if dinner else False
+        stock_end = str(dinner.end_time or "").strip() in {"22:00", "22:00:00"} if dinner else False
+        if dinner is not None and stock_start and stock_end:
+            dinner.start_time = "18:00"
         db.commit()
         today = date.today()
         try:
@@ -616,16 +621,113 @@ def _merge_tag_request_routes(existing, incoming) -> dict:
     return merged
 
 
+def _rank_key(value) -> str:
+    return str(value or "").strip().lower()
+
+
+def _string_list(value) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in value:
+        text = str(item or "").strip()
+        key = _rank_key(text)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(text)
+    return out
+
+
+def _union_string_list(existing, incoming) -> list[str]:
+    """Keep ranks a slower old screen never saw, without dropping the new list."""
+    merged = _string_list(incoming)
+    seen = {_rank_key(item) for item in merged}
+    for item in _string_list(existing):
+        key = _rank_key(item)
+        if key in seen:
+            continue
+        seen.add(key)
+        merged.append(item)
+    return merged
+
+
+def _union_force_lists(existing, incoming) -> dict:
+    existing = existing if isinstance(existing, dict) else {}
+    incoming = incoming if isinstance(incoming, dict) else {}
+    out: dict = {}
+    for force in list(dict.fromkeys([*incoming.keys(), *existing.keys()])):
+        out[str(force)] = _union_string_list(existing.get(force), incoming.get(force))
+    return out
+
+
+def _merge_force_label_maps(existing, incoming) -> dict:
+    existing = existing if isinstance(existing, dict) else {}
+    incoming = incoming if isinstance(incoming, dict) else {}
+    out: dict = {}
+    for force in list(dict.fromkeys([*incoming.keys(), *existing.keys()])):
+        have = existing.get(force) if isinstance(existing.get(force), dict) else {}
+        got = incoming.get(force) if isinstance(incoming.get(force), dict) else {}
+        merged = dict(have)
+        merged.update(got)
+        out[str(force)] = merged
+    return out
+
+
+def _merge_force_rank_catalog(existing: dict, incoming: dict) -> None:
+    """A refresh was saving the rank list from before Add rank finished."""
+    removed = _union_force_lists(
+        existing.get("force_rank_removed"),
+        incoming.get("force_rank_removed"),
+    )
+    extras = _union_force_lists(
+        existing.get("force_rank_extras"),
+        incoming.get("force_rank_extras"),
+    )
+    incoming_extras = (
+        incoming.get("force_rank_extras")
+        if isinstance(incoming.get("force_rank_extras"), dict)
+        else {}
+    )
+    for force, names in incoming_extras.items():
+        added = {_rank_key(item) for item in _string_list(names)}
+        if not added:
+            continue
+        removed[str(force)] = [
+            rank
+            for rank in removed.get(str(force), [])
+            if _rank_key(rank) not in added
+        ]
+    for force, names in list(extras.items()):
+        gone = {_rank_key(rank) for rank in removed.get(force, [])}
+        extras[force] = [rank for rank in names if _rank_key(rank) not in gone]
+    incoming["force_rank_removed"] = removed
+    incoming["force_rank_extras"] = extras
+    for key in (
+        "force_rank_labels",
+        "force_rank_labels_bn",
+        "force_rank_serials",
+    ):
+        incoming[key] = _merge_force_label_maps(existing.get(key), incoming.get(key))
+
+
 def apply_catalog(db: Session, body: dict) -> None:
     row = db.get(CatalogState, "default")
     if row is None:
         row = CatalogState(id="default", payload={})
         db.add(row)
     payload = dict(row.payload or {})
+    incoming_body = dict(body)
+    if any(
+        key in incoming_body
+        for key in ("force_rank_extras", "force_rank_removed", "force_rank_labels")
+    ):
+        _merge_force_rank_catalog(payload, incoming_body)
     for key in CATALOG_KEYS:
-        if key not in body:
+        if key not in incoming_body:
             continue
-        incoming = body[key]
+        incoming = incoming_body[key]
         existing = payload.get(key)
         if incoming in ([], {}, None) and existing not in ([], {}, None, None):
             continue
@@ -633,6 +735,9 @@ def apply_catalog(db: Session, body: dict) -> None:
             # Keep routes already saved. A stale screen can only change a tag
             # it actually sends, so Apply now is not replaced by the Consume default.
             payload[key] = _merge_tag_request_routes(existing, incoming)
+            continue
+        if key == "ranks":
+            payload[key] = _union_string_list(existing, incoming)
             continue
         payload[key] = incoming
     row.payload = payload
@@ -1041,7 +1146,14 @@ def manpower_day_data(db: Session, target: date) -> dict:
     for member in members:
         if member.status != "1":
             continue
-        if member.member_type != "permanent":
+        wing_key = (member.wing or "").strip().lower()
+        new_member_branch = member.member_type == "new" and wing_key in {
+            "new mem br",
+            "new member branch",
+        }
+        if member.member_type != "permanent" and not (
+            new_member_branch and (member.approval_status or "") == "approved"
+        ):
             continue
         if not can_assign(member, target):
             continue

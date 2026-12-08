@@ -230,9 +230,16 @@ function catalogSaveRejected(err: unknown) {
 async function writeCurrent() {
   const state = getState();
   const catalogOnly = getSessionFromStorage()?.role === "mess";
+  const sentCatalog = JSON.stringify(catalogSlice(state));
   let catalogSaved = false;
   try {
     const saved = await saveCatalog(state);
+    // Add rank can land while this request is still in flight. Putting the
+    // response back would replace that rank with the list this request sent.
+    if (JSON.stringify(catalogSlice(getState())) !== sentCatalog) {
+      flushAgain = true;
+      return;
+    }
     applyServerCatalog(saved);
     catalogSaved = true;
   } catch (err) {

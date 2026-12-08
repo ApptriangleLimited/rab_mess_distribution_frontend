@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/shared/toast-provider";
 import { ApiClientError } from "@/lib/api/client";
 import { persistAppStateNow } from "@/lib/api/app-sync";
+import { listMembersAllPages, renameMemberForceRank } from "@/lib/api/members";
 import { useStore } from "@/hooks/use-store";
 import { useT } from "@/i18n/provider";
 import type { MessageKey } from "@/i18n";
@@ -156,6 +157,12 @@ export function OrgListSection({
   const [deleteForceRank, setDeleteForceRank] = useState<{
     force: string;
     rank: string;
+  } | null>(null);
+  const [blockedForceRank, setBlockedForceRank] = useState<{
+    force: string;
+    rank: string;
+    total: number;
+    members: { id: string; name: string; rab_id: string; rank: string }[];
   } | null>(null);
 
   if (kind === "wing") {
@@ -369,7 +376,22 @@ export function OrgListSection({
         toast(t("settings.orgLabelDuplicate"), "error");
         return;
       }
+      const previous = editingForceRank;
+      const force = forceRankForce;
       closeForceRankForm();
+      if (previous.toLowerCase() !== short.toLowerCase()) {
+        try {
+          await renameMemberForceRank(force, previous, short);
+        } catch (err) {
+          toast(
+            err instanceof ApiClientError
+              ? err.detail
+              : "Rank saved. Members still have the old name.",
+            "error",
+          );
+          return;
+        }
+      }
       await finishSave(t("settings.forceRankSaved"));
       return;
     }
@@ -388,8 +410,68 @@ export function OrgListSection({
     await finishSave(t("settings.forceRankAdded"));
   }
 
+  async function membersHoldingForceRank(force: string, rank: string) {
+    const data = await listMembersAllPages({
+      force,
+      force_rank: rank,
+      page_size: 2000,
+    });
+    return {
+      total: data.total ?? data.items.length,
+      members: data.items.map((row) => ({
+        id: row.id,
+        name: row.name,
+        rab_id: row.rab_id,
+        rank: row.rank || row.force_rank || "",
+      })),
+    };
+  }
+
+  async function askDeleteForceRank(force: string, rank: string) {
+    try {
+      const held = await membersHoldingForceRank(force, rank);
+      if (held.members.length > 0) {
+        setDeleteForceRank(null);
+        setBlockedForceRank({ force, rank, ...held });
+        return;
+      }
+      setBlockedForceRank(null);
+      setDeleteForceRank({ force, rank });
+    } catch (err) {
+      toast(
+        err instanceof ApiClientError
+          ? err.detail
+          : "Could not check members on this rank.",
+        "error",
+      );
+    }
+  }
+
   async function onDeleteForceRank() {
     if (!deleteForceRank) return;
+    try {
+      const held = await membersHoldingForceRank(
+        deleteForceRank.force,
+        deleteForceRank.rank,
+      );
+      if (held.members.length > 0) {
+        setBlockedForceRank({
+          force: deleteForceRank.force,
+          rank: deleteForceRank.rank,
+          ...held,
+        });
+        setDeleteForceRank(null);
+        return;
+      }
+    } catch (err) {
+      toast(
+        err instanceof ApiClientError
+          ? err.detail
+          : "Could not check members on this rank.",
+        "error",
+      );
+      return;
+    }
     removeForceRank(deleteForceRank.force, deleteForceRank.rank);
     setDeleteForceRank(null);
     await finishSave(t("settings.forceRankDeleted"));
@@ -885,48 +967,84 @@ export function OrgListSection({
                                             );
                                             return (
                                               <li key={serviceRank}>
-                                                <button
-                                                  type="button"
-                                                  onClick={() =>
-                                                    toggleRankEquivalent(
-                                                      label,
-                                                      force,
-                                                      serviceRank,
-                                                    )
-                                                  }
-                                                  aria-pressed={on}
+                                                <div
                                                   className={cn(
-                                                    "flex w-full items-center gap-3 px-3 py-2 pl-12 text-left transition",
+                                                    "flex items-center gap-1 px-3 py-1.5 pl-12",
                                                     on
-                                                      ? "bg-primary/[0.06] hover:bg-primary/[0.1]"
+                                                      ? "bg-primary/[0.06]"
                                                       : "hover:bg-neutral-50 dark:hover:bg-neutral-900",
                                                   )}
                                                 >
-                                                  <span
-                                                    className={cn(
-                                                      "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border",
-                                                      on
-                                                        ? "border-primary bg-primary text-white"
-                                                        : "border-neutral-300 text-transparent dark:border-neutral-600",
-                                                    )}
-                                                    aria-hidden
+                                                  <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                      toggleRankEquivalent(
+                                                        label,
+                                                        force,
+                                                        serviceRank,
+                                                      )
+                                                    }
+                                                    aria-pressed={on}
+                                                    className="flex min-w-0 flex-1 items-center gap-3 py-0.5 text-left"
                                                   >
-                                                    <IconCheck className="h-3 w-3" />
-                                                  </span>
-                                                  <span
-                                                    className={cn(
-                                                      "min-w-0 truncate text-sm font-medium",
-                                                      on
-                                                        ? "text-primary"
-                                                        : "text-neutral-700 dark:text-neutral-200",
-                                                    )}
-                                                  >
-                                                    {displayRank(
-                                                      serviceRank,
-                                                      force,
-                                                    )}
-                                                  </span>
-                                                </button>
+                                                    <span
+                                                      className={cn(
+                                                        "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border",
+                                                        on
+                                                          ? "border-primary bg-primary text-white"
+                                                          : "border-neutral-300 text-transparent dark:border-neutral-600",
+                                                      )}
+                                                      aria-hidden
+                                                    >
+                                                      <IconCheck className="h-3 w-3" />
+                                                    </span>
+                                                    <span
+                                                      className={cn(
+                                                        "min-w-0 truncate text-sm font-medium",
+                                                        on
+                                                          ? "text-primary"
+                                                          : "text-neutral-700 dark:text-neutral-200",
+                                                      )}
+                                                    >
+                                                      {displayRank(
+                                                        serviceRank,
+                                                        force,
+                                                      )}
+                                                    </span>
+                                                  </button>
+                                                  <div className="flex shrink-0 gap-0.5">
+                                                    <Button
+                                                      type="button"
+                                                      size="sm"
+                                                      variant="outline"
+                                                      className="h-7 w-7 rounded-md p-0"
+                                                      aria-label={t("common.edit")}
+                                                      onClick={() =>
+                                                        startEditForceRank(
+                                                          force,
+                                                          serviceRank,
+                                                        )
+                                                      }
+                                                    >
+                                                      <IconPencil className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                    <Button
+                                                      type="button"
+                                                      size="sm"
+                                                      variant="danger"
+                                                      className="h-7 w-7 rounded-md p-0"
+                                                      aria-label={t("common.delete")}
+                                                      onClick={() =>
+                                                        void askDeleteForceRank(
+                                                          force,
+                                                          serviceRank,
+                                                        )
+                                                      }
+                                                    >
+                                                      <IconTrash className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                  </div>
+                                                </div>
                                               </li>
                                             );
                                           })}
@@ -1074,10 +1192,7 @@ export function OrgListSection({
                                         className="h-7 w-7 rounded-md p-0"
                                         aria-label={t("common.delete")}
                                         onClick={() =>
-                                          setDeleteForceRank({
-                                            force: label,
-                                            rank,
-                                          })
+                                          void askDeleteForceRank(label, rank)
                                         }
                                       >
                                         <IconTrash className="h-3.5 w-3.5" />
@@ -1331,6 +1446,35 @@ export function OrgListSection({
             />
           </div>
         </div>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={Boolean(blockedForceRank)}
+        title={t("settings.deleteForceRankBlockedTitle")}
+        body={t("settings.deleteForceRankBlockedBody", {
+          name: blockedForceRank
+            ? displayRank(blockedForceRank.rank, blockedForceRank.force)
+            : "",
+          count: String(blockedForceRank?.total ?? 0),
+        })}
+        hideConfirm
+        cancelLabel={t("settings.deleteForceRankBlockedClose")}
+        onCancel={() => setBlockedForceRank(null)}
+        onConfirm={() => setBlockedForceRank(null)}
+      >
+        <ul className="max-h-64 divide-y divide-neutral-100 overflow-y-auto rounded-lg border border-neutral-200 dark:divide-neutral-800 dark:border-neutral-700">
+          {(blockedForceRank?.members ?? []).map((member) => (
+            <li key={member.id} className="px-3 py-2 text-sm">
+              <span className="font-medium text-neutral-900 dark:text-white">
+                {member.name}
+              </span>
+              <span className="text-neutral-500"> · {member.rab_id}</span>
+              {member.rank ? (
+                <span className="text-neutral-400"> · {member.rank}</span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
       </ConfirmDialog>
 
       <ConfirmDialog

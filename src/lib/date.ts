@@ -11,32 +11,13 @@ export function monthStartISO(today = todayISO()): string {
   return `${today.slice(0, 7)}-01`;
 }
 
-/** Daily RR may paint every day of November 2026, including days already past. */
-const DAILY_OPEN_FROM = "2026-11-01";
-const DAILY_OPEN_TO = "2026-11-30";
-
-/**
- * Through December 2026, Daily RR can still paint yesterday.
- * Turn this off when the desk says the previous-day edit should close.
- */
-const DECEMBER_YESTERDAY_OPEN = "2026-12";
-
-/** Keep 1–6 December 2026 paintable after those days pass, until the desk turns it off. */
-const DAILY_OPEN_DEC_FROM = "2026-12-01";
-const DAILY_OPEN_DEC_TO = "2026-12-06";
-
-/** Daily RR: today, future days, November 2026, 1–6 December 2026, and yesterday in December. */
+/** Daily RR paints today and future days only. Every past day stays locked. */
 export function isDailyDateEditable(date: string, today = todayISO()): boolean {
-  if (date >= DAILY_OPEN_FROM && date <= DAILY_OPEN_TO) return true;
-  if (date >= DAILY_OPEN_DEC_FROM && date <= DAILY_OPEN_DEC_TO) return true;
-  if (today.startsWith(DECEMBER_YESTERDAY_OPEN) && date === previousISODate(today)) {
-    return true;
-  }
   return date >= today;
 }
 
 export function dailyEditMinDate(today = todayISO()): string {
-  return DAILY_OPEN_FROM < today ? DAILY_OPEN_FROM : today;
+  return today;
 }
 
 export function nowISO() {

@@ -7,7 +7,7 @@ import logging
 import os
 import threading
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -27,7 +27,7 @@ WATCH_RETRY_SEC = 1.0
 DEFAULT_SHIFTS = [
     {"id": "breakfast", "name": "Breakfast", "start_time": "06:00", "end_time": "09:00"},
     {"id": "lunch", "name": "Lunch", "start_time": "12:00", "end_time": "15:00"},
-    {"id": "dinner", "name": "Dinner", "start_time": "19:00", "end_time": "22:00"},
+    {"id": "dinner", "name": "Dinner", "start_time": "18:00", "end_time": "22:00"},
 ]
 
 _device_lock = threading.Lock()
@@ -168,6 +168,61 @@ def is_ms_today(member: Member, tag: str | None) -> bool:
         and (tag or "").upper() == "MS"
         and has_rfid(member)
     )
+
+
+# Joining day from leave. Any length. PI in the note is PL.
+LEAVE_JOIN_TAGS = frozenset({"CL", "PL", "RL", "ML", "MOL"})
+
+
+def shift_is_dinner(shift: dict | None) -> bool:
+    if not shift:
+        return False
+    label = f"{shift.get('id') or ''} {shift.get('name') or ''}".lower()
+    return "dinner" in label
+
+
+def _shown_tag(
+    member: Member,
+    day: date,
+    stored: dict[tuple[str, date], Assignment],
+    suppressed: set[tuple[str, date]],
+) -> str:
+    cell = project_cell(member, day, stored.get((member.id, day)), suppressed)
+    return str(cell.get("tag") or "").upper()
+
+
+def is_leave_join_day(
+    member: Member,
+    day: date,
+    stored: dict[tuple[str, date], Assignment],
+    suppressed: set[tuple[str, date]],
+) -> bool:
+    """Last day of one continuous CL/PL/RL/ML/MOL run. The tag stays that day."""
+    if str(member.status) != "1" or (member.approval_status or "") != "approved":
+        return False
+    today = _shown_tag(member, day, stored, suppressed)
+    if today not in LEAVE_JOIN_TAGS:
+        return False
+    nxt = _shown_tag(member, day + timedelta(days=1), stored, suppressed)
+    return nxt != today
+
+
+def member_on_leave_join_day(db: Session, member: Member, day: date) -> bool:
+    nxt = day + timedelta(days=1)
+    stored: dict[tuple[str, date], Assignment] = {}
+    for row in db.query(Assignment).filter(
+        Assignment.user_id == member.id,
+        Assignment.date.in_((day, nxt)),
+    ):
+        stored[(row.user_id, row.date)] = row
+    suppressed = {
+        (row.user_id, row.date)
+        for row in db.query(SuppressedCarry).filter(
+            SuppressedCarry.user_id == member.id,
+            SuppressedCarry.date.in_((day, nxt)),
+        )
+    }
+    return is_leave_join_day(member, day, stored, suppressed)
 
 
 def _to_min(hhmm: str) -> int | None:
@@ -753,12 +808,14 @@ def note_adms(serial: str, info: dict | None = None) -> None:
 
 def ingest_adms_attendance(db: Session, records: list[tuple[str, datetime]]) -> int:
     day = mess_today()
-    known_by_key, ms_ids, _, shifts = _today_maps(db, day)
+    known_by_key, ms_ids, _, shifts, dinner_ids = _today_maps(db, day)
     accepted = 0
     for pin, punched in records:
         if punched.date() != day:
             continue
-        _append_live_punch(pin, punched, known_by_key, ms_ids, shifts, {}, {})
+        _append_live_punch(
+            pin, punched, known_by_key, ms_ids, shifts, {}, {}, dinner_ids
+        )
         accepted += 1
     _set(
         reachable=True,
@@ -801,24 +858,26 @@ def _match_shift(punched: datetime, shifts: list[dict]) -> dict | None:
 
 def _today_maps(
     db: Session, day: date
-) -> tuple[dict[str, Member], set[str], dict[str, Member], list[dict]]:
+) -> tuple[dict[str, Member], set[str], dict[str, Member], list[dict], set[str]]:
     members = db.query(Member).all()
     ids = [member.id for member in members]
+    tomorrow = day + timedelta(days=1)
     stored: dict[tuple[str, date], Assignment] = {}
     suppressed: set[tuple[str, date]] = set()
     if ids:
         for row in db.query(Assignment).filter(
             Assignment.user_id.in_(ids),
-            Assignment.date == day,
+            Assignment.date.in_((day, tomorrow)),
         ):
-            stored[(row.user_id, day)] = row
+            stored[(row.user_id, row.date)] = row
         for row in db.query(SuppressedCarry).filter(
             SuppressedCarry.user_id.in_(ids),
-            SuppressedCarry.date == day,
+            SuppressedCarry.date.in_((day, tomorrow)),
         ):
-            suppressed.add((row.user_id, day))
+            suppressed.add((row.user_id, row.date))
     known_by_key: dict[str, Member] = {}
     ms_ids: set[str] = set()
+    dinner_ids: set[str] = set()
     rfid_by_pin: dict[str, Member] = {}
     for member in members:
         if not has_rfid(member):
@@ -835,7 +894,9 @@ def _today_maps(
         )
         if is_ms_today(member, cell.get("tag")):
             ms_ids.add(member.id)
-    return known_by_key, ms_ids, rfid_by_pin, _load_shifts(db)
+        elif is_leave_join_day(member, day, stored, suppressed):
+            dinner_ids.add(member.id)
+    return known_by_key, ms_ids, rfid_by_pin, _load_shifts(db), dinner_ids
 
 
 def _connect(timeout: int | None = None):
@@ -937,11 +998,13 @@ def _classify(
     ms_ids: set[str],
     shifts: list[dict],
     accepted_keys: set[tuple[str, str, str]],
+    dinner_ids: set[str] | None = None,
 ) -> tuple[str, dict | None]:
     shift = _match_shift(punched, shifts)
     if member is None:
         return STATUS_RFID_NOT_FOUND, shift
-    if member.id not in ms_ids or shift is None:
+    on_leave_dinner = member.id in (dinner_ids or set()) and shift_is_dinner(shift)
+    if (member.id not in ms_ids and not on_leave_dinner) or shift is None:
         return STATUS_NOT_ALLOWED, shift
     key = (member.id, str(shift["id"]), punched.date().isoformat())
     if key in accepted_keys:
@@ -959,9 +1022,12 @@ def _punch_row(
     accepted_keys: set[tuple[str, str, str]],
     device_names: dict[str, str],
     device_cards: dict[str, str],
+    dinner_ids: set[str] | None = None,
 ) -> dict:
     member = _lookup_member(pin, known_by_key, device_cards)
-    status, shift = _classify(member, punched, ms_ids, shifts, accepted_keys)
+    status, shift = _classify(
+        member, punched, ms_ids, shifts, accepted_keys, dinner_ids
+    )
     return {
         "name": member.name if member is not None else device_names.get(pin, ""),
         "pin": pin,
@@ -1014,6 +1080,7 @@ def _build_rows(
     device_cards: dict[str, str],
     also: list[tuple[str, datetime]] | None = None,
     camp: str = "hq",
+    dinner_ids: set[str] | None = None,
 ) -> list[dict]:
     """Classify this camp's punches. `also` is the other camp, same shift rule.
 
@@ -1032,6 +1099,7 @@ def _build_rows(
                 accepted_keys,
                 device_names,
                 device_cards,
+                dinner_ids,
             )
             for pin, punched in events
         ]
@@ -1057,6 +1125,7 @@ def _build_rows(
             accepted_keys,
             device_names,
             device_cards,
+            dinner_ids,
         )
         if keep:
             rows.append(row)
@@ -1101,6 +1170,7 @@ def rebuild_shared_boards(
     shifts: list[dict],
     device_names: dict[str, str],
     device_cards: dict[str, str],
+    dinner_ids: set[str] | None = None,
 ) -> None:
     """Write both screens from one shared accept per shift."""
     from zk_hazz import store_rows
@@ -1114,6 +1184,7 @@ def rebuild_shared_boards(
         device_cards,
         also=haji_events,
         camp="hq",
+        dinner_ids=dinner_ids,
     )
     haji_rows = _build_rows(
         haji_events,
@@ -1124,6 +1195,7 @@ def rebuild_shared_boards(
         device_cards,
         also=hq_events,
         camp="haji",
+        dinner_ids=dinner_ids,
     )
     _set(
         rows=hq_rows,
@@ -1159,6 +1231,7 @@ def _reclassify_cached(
     day: date,
     device_names: dict[str, str] | None = None,
     device_cards: dict[str, str] | None = None,
+    dinner_ids: set[str] | None = None,
 ) -> None:
     names = device_names or {}
     cards = device_cards or {}
@@ -1191,6 +1264,7 @@ def _reclassify_cached(
         shifts,
         names,
         cards,
+        dinner_ids,
     )
 
 
@@ -1199,13 +1273,14 @@ def _apply_current_shifts(
     ms_ids: set[str],
     shifts: list[dict],
     day: date,
+    dinner_ids: set[str] | None = None,
 ) -> bool:
     stamp = _shift_stamp(shifts)
     with _state_lock:
         changed = stamp != str(_state.get("shift_stamp") or "")
     if not changed:
         return False
-    _reclassify_cached(known_by_key, ms_ids, shifts, day)
+    _reclassify_cached(known_by_key, ms_ids, shifts, day, dinner_ids=dinner_ids)
     return True
 
 
@@ -1223,6 +1298,7 @@ def _read_rows(
     shifts: list[dict],
     day: date,
     force: bool = False,
+    dinner_ids: set[str] | None = None,
 ) -> bool:
     record_count = None
     try:
@@ -1266,6 +1342,7 @@ def _read_rows(
         shifts,
         device_names,
         device_cards,
+        dinner_ids,
     )
     _set(
         record_count=record_count,
@@ -1303,6 +1380,7 @@ def _append_live_punch(
     shifts: list[dict],
     device_names: dict[str, str],
     device_cards: dict[str, str],
+    dinner_ids: set[str] | None = None,
 ) -> None:
     day = punched.date()
     if day != mess_today():
@@ -1338,6 +1416,7 @@ def _append_live_punch(
         shifts,
         device_names,
         device_cards,
+        dinner_ids,
     )
     _set(record_count=next_count, event_stamp=_event_stamp(events))
 
@@ -1347,11 +1426,13 @@ def _open_and_run(db: Session, write: bool) -> None:
         _mark_offline("ZK device is turned off")
         return
     day = mess_today()
-    known_by_key, ms_ids, rfid_by_pin, shifts = _today_maps(db, day)
+    known_by_key, ms_ids, rfid_by_pin, shifts, dinner_ids = _today_maps(db, day)
     conn = None
     try:
         conn = _connect()
-        _read_rows(conn, known_by_key, ms_ids, shifts, day, force=True)
+        _read_rows(
+            conn, known_by_key, ms_ids, shifts, day, force=True, dinner_ids=dinner_ids
+        )
         _set(
             reachable=True,
             host=settings.zk_host,
@@ -1385,11 +1466,13 @@ def _open_and_run(db: Session, write: bool) -> None:
 
 def _watch_once(db: Session) -> None:
     day = mess_today()
-    known_by_key, ms_ids, rfid_by_pin, shifts = _today_maps(db, day)
+    known_by_key, ms_ids, rfid_by_pin, shifts, dinner_ids = _today_maps(db, day)
     conn = None
     try:
         conn = _connect(timeout=3)
-        _read_rows(conn, known_by_key, ms_ids, shifts, day, force=True)
+        _read_rows(
+            conn, known_by_key, ms_ids, shifts, day, force=True, dinner_ids=dinner_ids
+        )
         _set(
             reachable=True,
             host=settings.zk_host,
@@ -1421,11 +1504,15 @@ def _watch_once(db: Session) -> None:
                     break
                 if time.monotonic() - maps_at >= 30:
                     db.expire_all()
-                    known_by_key, ms_ids, rfid_by_pin, shifts = _today_maps(db, mess_today())
+                    known_by_key, ms_ids, rfid_by_pin, shifts, dinner_ids = _today_maps(db, mess_today())
                     maps_at = time.monotonic()
-                    _apply_current_shifts(known_by_key, ms_ids, shifts, mess_today())
+                    _apply_current_shifts(
+                        known_by_key, ms_ids, shifts, mess_today(), dinner_ids
+                    )
                 if attendance is None:
-                    _read_rows(conn, known_by_key, ms_ids, shifts, mess_today())
+                    _read_rows(
+                        conn, known_by_key, ms_ids, shifts, mess_today(), dinner_ids=dinner_ids
+                    )
                     continue
                 used_live = True
                 pin = str(getattr(attendance, "user_id", "") or "").strip()
@@ -1440,6 +1527,7 @@ def _watch_once(db: Session) -> None:
                     shifts,
                     device_names,
                     device_cards,
+                    dinner_ids,
                 )
         except Exception:
             used_live = False
@@ -1451,10 +1539,14 @@ def _watch_once(db: Session) -> None:
         while not _pause_watch.is_set():
             if time.monotonic() - maps_at >= 30:
                 db.expire_all()
-                known_by_key, ms_ids, rfid_by_pin, shifts = _today_maps(db, mess_today())
+                known_by_key, ms_ids, rfid_by_pin, shifts, dinner_ids = _today_maps(db, mess_today())
                 maps_at = time.monotonic()
-                _apply_current_shifts(known_by_key, ms_ids, shifts, mess_today())
-            _read_rows(conn, known_by_key, ms_ids, shifts, mess_today())
+                _apply_current_shifts(
+                    known_by_key, ms_ids, shifts, mess_today(), dinner_ids
+                )
+            _read_rows(
+                conn, known_by_key, ms_ids, shifts, mess_today(), dinner_ids=dinner_ids
+            )
             _set(reachable=True, error="", enrolled=len(rfid_by_pin))
             time.sleep(WATCH_IDLE_SEC)
     except Exception as exc:
@@ -1508,8 +1600,8 @@ def apply_saved_shifts(session_factory=None) -> dict:
     db = session_factory()
     try:
         day = mess_today()
-        known_by_key, ms_ids, _, shifts = _today_maps(db, day)
-        _reclassify_cached(known_by_key, ms_ids, shifts, day)
+        known_by_key, ms_ids, _, shifts, dinner_ids = _today_maps(db, day)
+        _reclassify_cached(known_by_key, ms_ids, shifts, day, dinner_ids=dinner_ids)
     finally:
         db.close()
     return _snapshot()

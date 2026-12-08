@@ -26,7 +26,9 @@ from zk_gate import (
     append_checker_punch,
     device_pin,
     has_rfid,
+    member_on_leave_join_day,
     mess_today,
+    shift_is_dinner,
 )
 
 router = APIRouter()
@@ -452,8 +454,9 @@ def checker_check_in(
         and (member.approval_status or "") == "approved"
         and (member.default_tag or "").upper() == "MS"
     )
-    if not civilian_ms and not _is_ms(member, _today_tag(db, member, day)):
-        now, shift = _current_shift(db)
+    now, shift = _current_shift(db)
+    leave_dinner = shift_is_dinner(shift) and member_on_leave_join_day(db, member, day)
+    if not civilian_ms and not _is_ms(member, _today_tag(db, member, day)) and not leave_dinner:
         punched = now.astimezone(DHAKA).replace(tzinfo=None)
         append_checker_punch(
             punched.date().isoformat(),
@@ -472,7 +475,6 @@ def checker_check_in(
             },
         )
         return envelope({"ok": False, "code": "not_ms", "name": member.name})
-    now, shift = _current_shift(db)
     if shift is None:
         return envelope({"ok": False, "code": "no_shift", "name": member.name})
     if _accepted_for_shift(_branch_rows(branch), member, str(shift["id"])):

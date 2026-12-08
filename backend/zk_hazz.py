@@ -144,7 +144,7 @@ def hazz_snapshot() -> dict:
     }
 
 
-def _append_punch(pin: str, punched: datetime, known_by_key, ms_ids, shifts) -> None:
+def _append_punch(pin: str, punched: datetime, known_by_key, ms_ids, shifts, dinner_ids=None) -> None:
     day = punched.date()
     if day != mess_today():
         return
@@ -183,6 +183,7 @@ def _append_punch(pin: str, punched: datetime, known_by_key, ms_ids, shifts) -> 
         shifts,
         {},
         {},
+        dinner_ids,
     )
 
 
@@ -220,12 +221,12 @@ def store_rows(day, rows: list[dict]) -> None:
 
 def ingest_hazz_attendance(db, records: list[tuple[str, datetime]]) -> int:
     day = mess_today()
-    known_by_key, ms_ids, _, shifts = _today_maps(db, day)
+    known_by_key, ms_ids, _, shifts, dinner_ids = _today_maps(db, day)
     kept = 0
     for pin, punched in records:
         if punched.date() != day:
             continue
-        _append_punch(pin, punched, known_by_key, ms_ids, shifts)
+        _append_punch(pin, punched, known_by_key, ms_ids, shifts, dinner_ids)
         kept += 1
     return kept
 

@@ -567,6 +567,9 @@ export function addForceRank(
     const onLadder = ladder.some((r) => r.toLowerCase() === key);
     const onExtra = extras.some((r) => r.toLowerCase() === key);
     if (onLadder || onExtra) return prev;
+    const removed = (prev.force_rank_removed[force] ?? []).filter(
+      (rank) => rank.toLowerCase() !== key,
+    );
     const full = normalizeLabel(elaborate ?? "");
     const bn = normalizeLabel(bangla ?? "");
     const serialNo =
@@ -582,6 +585,10 @@ export function addForceRank(
     return {
       ...prev,
       force_rank_extras: nextExtras,
+      force_rank_removed: {
+        ...prev.force_rank_removed,
+        [force]: removed,
+      },
       force_ranks: {
         ...prev.force_ranks,
         [force]: alreadyOn ? assigned : [...assigned, next],
@@ -777,10 +784,14 @@ export function removeForceRank(force: string, rank: string) {
     const extras = (prev.force_rank_extras[force] ?? []).filter(
       (r) => r.toLowerCase() !== key,
     );
-    const onLadder = ladder.some((r) => r.toLowerCase() === key);
     let removed = [...(prev.force_rank_removed[force] ?? [])];
-    if (onLadder && !removed.some((r) => r.toLowerCase() === key)) {
-      const canon = ladder.find((r) => r.toLowerCase() === key) ?? rank;
+    if (!removed.some((r) => r.toLowerCase() === key)) {
+      const canon =
+        ladder.find((r) => r.toLowerCase() === key) ??
+        (prev.force_rank_extras[force] ?? []).find(
+          (r) => r.toLowerCase() === key,
+        ) ??
+        rank;
       removed = [...removed, canon];
     }
     const assigned = (prev.force_ranks[force] ?? []).filter(

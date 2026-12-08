@@ -130,7 +130,7 @@ export const PRITIBHOJ_ADMIN_WING_DEFS: readonly PritibhojWingDef[] = [
   },
   {
     label: "নতুন সদস্য ও সংযুক্ত",
-    wings: ["New Temp Att", "New / Temporary Attached"],
+    wings: ["New Temp Att", "New / Temporary Attached", "New Mem Br", "New Member Branch"],
   },
 ];
 

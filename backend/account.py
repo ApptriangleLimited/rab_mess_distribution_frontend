@@ -27,11 +27,18 @@ from auth import (
     verify_password,
 )
 from audit import write_audit
-from cache import bust_settings, cache_get, cache_key, cache_set, revoke_staff_access
+from cache import (
+    bust_members,
+    bust_settings,
+    cache_get,
+    cache_key,
+    cache_set,
+    revoke_staff_access,
+)
 from config import settings
 from database import get_db
 from jobs import enqueue, send_reset_email
-from models import CatalogState, FileObject, Notification, PasswordReset, Staff
+from models import CatalogState, FileObject, Member, Notification, PasswordReset, Staff
 from permissions import require_permission, role_permission_codes
 from persist import CATALOG_KEYS, apply_catalog
 from rate_limit import client_ip, clear_login_limits, enforce_login_limits, enforce_reset_limit
@@ -463,6 +470,38 @@ def put_catalog(
     db.commit()
     bust_settings()
     return envelope(catalog_payload(db), "Saved")
+
+
+class ForceRankRenameIn(BaseModel):
+    force: str = ""
+    from_rank: str = ""
+    to_rank: str = ""
+
+
+@router.post("/api/v1/catalog/force-rank-rename")
+def rename_force_rank_on_members(
+    body: ForceRankRenameIn,
+    _staff: Staff = Depends(require_permission("settings.manage")),
+    db: Session = Depends(get_db),
+):
+    """Keep member records on the new short name after a service rank is edited."""
+    force = body.force.strip()
+    src = body.from_rank.strip()
+    dst = body.to_rank.strip()
+    if not force or not src or not dst or src.lower() == dst.lower():
+        return envelope({"updated": 0})
+    rows = (
+        db.query(Member)
+        .filter(func.lower(Member.force) == force.lower())
+        .filter(func.lower(Member.force_rank) == src.lower())
+        .all()
+    )
+    for row in rows:
+        row.force_rank = dst
+    if rows:
+        db.commit()
+        bust_members()
+    return envelope({"updated": len(rows)})
 
 
 @router.post("/api/v1/files")

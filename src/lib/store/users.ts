@@ -1,4 +1,4 @@
-import { rankOfficialSerial } from "@/lib/constants";
+import { NEW_MEMBER_BRANCH, rankOfficialSerial } from "@/lib/constants";
 import { nowISO, todayISO } from "@/lib/date";
 import { digitsOnly, isValidBdPhone, normalizeBdPhone } from "@/lib/utils";
 import {
@@ -160,9 +160,17 @@ export function prepareUserFormSubmit(input: UserInput): UserInput {
       emergency_contacts: [],
     };
   }
+  if (input.member_type === "new") {
+    return { ...input, wing: NEW_MEMBER_BRANCH };
+  }
   if (input.member_type !== "civilian") return input;
   const rab_id = input.rab_id.trim() || deriveCivilianRabId(input);
-  return { ...input, rab_id };
+  return {
+    ...input,
+    rab_id,
+    rank: input.rank.trim(),
+    force_rank: input.force_rank.trim(),
+  };
 }
 
 /** Drop rows with all fields blank. */

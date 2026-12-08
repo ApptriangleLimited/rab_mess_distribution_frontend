@@ -3,6 +3,7 @@ import {
   canonicalWingName,
   DEFAULT_WING_PARENT,
   HQ_SUB_WINGS,
+  isNewMemberBranch,
   rankLabelBn,
   wingOfficialSerial,
 } from "@/lib/constants";
@@ -500,6 +501,8 @@ const FORM2_WING_ALIASES: Record<string, string> = {
   "mt branch": "MT Br",
   "new / temporary attached": "New Temp Att",
   "new temp att": "New Temp Att",
+  "new mem br": "New Temp Att",
+  "new member branch": "New Temp Att",
 };
 
 function resolveForm2Branch(wing: string): string | null {
@@ -516,6 +519,8 @@ const FORM3_WING_ALIASES: Record<string, string> = {
   "dir office": "Dir Office",
   "new / temporary attached": "New Temp Att",
   "new temp att": "New Temp Att",
+  "new mem br": "New Temp Att",
+  "new member branch": "New Temp Att",
 };
 
 function resolveForm3Branch(wing: string): string | null {
@@ -598,6 +603,7 @@ function listForm3Branches(snapshot?: ManpowerSnapshot): string[] {
       const canon = canonicalWingName(w);
       return (
         !isManualAttachedWing(canon) &&
+        !isNewMemberBranch(canon) &&
         !isSadarWing(canon) &&
         !isHqBranchName(canon) &&
         !hqKids.has(canon.toLowerCase())
@@ -707,7 +713,9 @@ export function buildStrengthReport(
   }
 
   const active: User[] = sourceUsers.filter((u) => {
-    if (!isManpowerCountableMember(u)) return false;
+    const newMemberBranch =
+      u.member_type === "new" && isNewMemberBranch(u.wing);
+    if (!isManpowerCountableMember(u) && !newMemberBranch) return false;
     if (u.status !== "1") return false;
     if (u.approval_status && u.approval_status !== "approved") return false;
     return canAssignOnDate(u, date);

@@ -434,7 +434,7 @@ function seedMealShifts(): MealShift[] {
     {
       id: "dinner",
       name: "Dinner",
-      start_time: "19:00",
+      start_time: "18:00",
       end_time: "22:00",
       description: "Dinner",
       created_at: stamp,

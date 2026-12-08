@@ -20,19 +20,8 @@ router = APIRouter()
 
 
 def daily_day_writable(day: date) -> bool:
-    """November 2026 stays paintable. 1–6 December 2026 stay paintable after
-    those days pass. December 2026 also keeps yesterday open.
-
-    Other days lock after midnight in Dhaka. Remove the December branch when
-    the desk turns the previous-day edit off.
-    """
-    if date(2026, 11, 1) <= day <= date(2026, 11, 30):
-        return True
-    if date(2026, 12, 1) <= day <= date(2026, 12, 6):
-        return True
+    """Today and future days only. Every past day, including 1–6 December 2026, locks after midnight in Dhaka."""
     today = datetime.now(DHAKA).date()
-    if today.year == 2026 and today.month == 12 and day == today - timedelta(days=1):
-        return True
     return day >= today
 
 

@@ -38,6 +38,7 @@ import { TagSelector } from "@/components/daily/tag-selector";
 import {
   BLOOD_GROUPS,
   MEMBER_TYPES,
+  NEW_MEMBER_BRANCH,
   RELIGIONS,
   BRANCH_DISTRICTS,
   rankDisplayLabel,
@@ -254,6 +255,7 @@ export function UserForm({
   const isCivilian = values.member_type === "civilian";
   const isGuest = values.member_type === "guest";
   const isPermanent = values.member_type === "permanent";
+  const isNewMember = values.member_type === "new";
   const rankOptions = useMemo(() => {
     const base = [...ranks];
     if (isCivilian) {
@@ -289,7 +291,26 @@ export function UserForm({
     return rank;
   }
 
-  const rankField = (
+  const rankField = isCivilian ? (
+    <Field label={t("cc.fields.srbRank")} required>
+      <Input
+        id="civilian-srb-rank"
+        name="rank"
+        value={values.rank}
+        onChange={(e) => patch("rank", e.target.value)}
+        onInput={(e) => patch("rank", e.currentTarget.value)}
+        required
+        list="civilian-srb-ranks"
+        className={inputClass}
+        placeholder={t("cc.selectRank")}
+      />
+      <datalist id="civilian-srb-ranks">
+        {rankOptions.map((rank) => (
+          <option key={rank} value={rank} />
+        ))}
+      </datalist>
+    </Field>
+  ) : (
     <Field label={t("cc.fields.srbRank")} required>
       <SearchableSelect
         options={rankOptions}
@@ -298,7 +319,6 @@ export function UserForm({
         getOptionLabel={settingsRankLabel}
         placeholder={t("cc.selectRank")}
         triggerClassName={selectTriggerClass}
-        allowCustom={isCivilian}
       />
     </Field>
   );
@@ -307,7 +327,7 @@ export function UserForm({
     <Field label={t("cc.fields.wing")} required>
       <SearchableSelect
         options={mainWings}
-        value={wingCascade.main}
+        value={isNewMember ? "Admin" : wingCascade.main}
         onChange={(v) =>
           setValues((prev) => ({
             ...prev,
@@ -317,19 +337,27 @@ export function UserForm({
         getOptionLabel={(wing) => wingOfficialName(wing, wing_labels)}
         placeholder={t("cc.selectWing")}
         triggerClassName={selectTriggerClass}
+        disabled={isNewMember}
       />
     </Field>
   );
 
-  const adminSubWingField = showAdminSub ? (
+  const adminBranchOptions = isNewMember
+    ? adminSubWings.includes(NEW_MEMBER_BRANCH)
+      ? adminSubWings
+      : [...adminSubWings, NEW_MEMBER_BRANCH]
+    : adminSubWings;
+
+  const adminSubWingField = showAdminSub || isNewMember ? (
     <Field label={t("cc.fields.subWing")} required>
       <SearchableSelect
-        options={adminSubWings}
-        value={wingCascade.sub}
+        options={adminBranchOptions}
+        value={isNewMember ? NEW_MEMBER_BRANCH : wingCascade.sub}
         onChange={(v) => setValues((prev) => ({ ...prev, wing: v }))}
-        getOptionLabel={(wing) => wing}
+        getOptionLabel={(wing) => wingOfficialName(wing, wing_labels)}
         placeholder={t("cc.selectSubWing")}
         triggerClassName={selectTriggerClass}
+        disabled={isNewMember}
       />
     </Field>
   ) : null;
@@ -347,7 +375,25 @@ export function UserForm({
     </Field>
   ) : null;
 
-  const forceRankField = (
+  const forceRankField = isCivilian ? (
+    <Field label={t("cc.fields.forceRank")}>
+      <Input
+        id="civilian-force-rank"
+        name="force_rank"
+        value={values.force_rank}
+        onChange={(e) => patch("force_rank", e.target.value)}
+        onInput={(e) => patch("force_rank", e.currentTarget.value)}
+        list="civilian-force-ranks"
+        className={inputClass}
+        placeholder={t("cc.selectForceRank")}
+      />
+      <datalist id="civilian-force-ranks">
+        {forceRanks.map((rank) => (
+          <option key={rank} value={rank} />
+        ))}
+      </datalist>
+    </Field>
+  ) : (
     <Field label={t("cc.fields.forceRank")}>
       <SearchableSelect
         options={forceRanks}
@@ -359,8 +405,7 @@ export function UserForm({
         placeholder={t("cc.selectForceRank")}
         emptyLabel={t("settings.forceRanksEmpty")}
         triggerClassName={selectTriggerClass}
-        disabled={!values.force && !isCivilian}
-        allowCustom={isCivilian}
+        disabled={!values.force}
       />
     </Field>
   );
@@ -443,6 +488,7 @@ export function UserForm({
         return {
           ...prev,
           member_type: next,
+          wing: NEW_MEMBER_BRANCH,
           documents_verified: false,
         };
       }
@@ -629,10 +675,23 @@ export function UserForm({
     });
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
-    const missing = missingUserFormRequired(values);
+    // A datalist choice updates the box immediately and the React value a
+    // moment later. Save must use the text sitting in the box.
+    const form = e.currentTarget;
+    const rankBox = form.querySelector<HTMLInputElement>("#civilian-srb-rank");
+    const forceRankBox = form.querySelector<HTMLInputElement>(
+      "#civilian-force-rank",
+    );
+    const submitted: UserFormValues = {
+      ...values,
+      ...(rankBox ? { rank: rankBox.value } : {}),
+      ...(forceRankBox ? { force_rank: forceRankBox.value } : {}),
+      ...(values.member_type === "new" ? { wing: NEW_MEMBER_BRANCH } : {}),
+    };
+    const missing = missingUserFormRequired(submitted);
     if (missing) {
       const messageKey = {
         personal_no: "cc.personalNoRequired",
@@ -673,7 +732,7 @@ export function UserForm({
       toast(t("daily.activateNeedsTag"), "error");
       return;
     }
-    const payload = prepareUserFormSubmit(values);
+    const payload = prepareUserFormSubmit(submitted);
     if (variant === "daily" && mode === "create") {
       await onSubmit({
         ...payload,
@@ -828,13 +887,20 @@ export function UserForm({
                 <Select
                   value={values.force || "__none__"}
                   onValueChange={(v) => {
+                    if (!v) return;
                     const next = v === "__none__" ? "" : v;
                     if (next && !forceOptions.includes(next)) return;
-                    setValues((prev) => ({
-                      ...prev,
-                      force: next,
-                      force_rank: next === prev.force ? prev.force_rank : "",
-                    }));
+                    setValues((prev) => {
+                      if (next === prev.force) return prev;
+                      if (prev.member_type === "civilian") {
+                        return { ...prev, force: next };
+                      }
+                      return {
+                        ...prev,
+                        force: next,
+                        force_rank: "",
+                      };
+                    });
                   }}
                 >
                   <SelectTrigger className={selectTriggerClass}>

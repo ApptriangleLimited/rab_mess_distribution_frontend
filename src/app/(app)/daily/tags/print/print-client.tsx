@@ -43,7 +43,9 @@ export default function DailyRegisterPrintClient() {
   const state = useStore();
   const searchParams = useSearchParams();
   const printRef = useRef<HTMLDivElement>(null);
+  const tagPrintRef = useRef<HTMLDivElement>(null);
   const [printing, setPrinting] = useState(false);
+  const [tagPrinting, setTagPrinting] = useState(false);
 
   const month = parseMonthInput(searchParams.get("month") ?? "");
   const dateFrom = searchParams.get("from") ?? "";
@@ -165,6 +167,13 @@ export default function DailyRegisterPrintClient() {
     state.suppressed_carries,
   ]);
 
+  const tagRows = useMemo(() => {
+    if (!excelTag) return [];
+    return printRows.filter((row) =>
+      row.days.some((day) => String(day).toUpperCase() === excelTag),
+    );
+  }, [printRows, excelTag]);
+
   const backHref = useMemo(() => {
     const params = new URLSearchParams();
     params.set("month", month);
@@ -178,12 +187,13 @@ export default function DailyRegisterPrintClient() {
 
   const monthLabel = formatMonthLong(month);
   const canAct = printRows.length > 0 && dayNumbers.length > 0;
+  const pdfFilename = `attendance-register-${month}.pdf`;
 
   const pdfArgs = {
     month,
     dayNumbers,
     rows: printRows,
-    filename: `attendance-register-${month}.pdf`,
+    filename: pdfFilename,
     coverTitle: "Attendance Register",
     sheetTitle: `Attendance Register — ${monthLabel}`,
     pageOf: (page: number, total: number) => `Page ${page} of ${total}`,
@@ -212,12 +222,26 @@ export default function DailyRegisterPrintClient() {
     try {
       await printLetterElement(
         el,
-        `attendance-register-${month}.pdf`,
+        pdfFilename,
         "landscape",
         { skipInlineStyles: true, preserveColors: true },
       );
     } finally {
       setPrinting(false);
+    }
+  }
+
+  async function onPrintTagMembers() {
+    const el = tagPrintRef.current;
+    if (!el || !excelTag || tagRows.length === 0) return;
+    setTagPrinting(true);
+    try {
+      await printLetterElement(el, `${excelTag} member print.pdf`, "landscape", {
+        skipInlineStyles: true,
+        preserveColors: true,
+      });
+    } finally {
+      setTagPrinting(false);
     }
   }
 
@@ -273,6 +297,21 @@ export default function DailyRegisterPrintClient() {
                 <IconPrinter className="h-4 w-4" />
                 {printing ? t("common.loading") : t("mess.print")}
               </Button>
+              {excelTag ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="cta"
+                  className="rounded-xl"
+                  disabled={tagRows.length === 0 || tagPrinting}
+                  onClick={() => void onPrintTagMembers()}
+                >
+                  <IconPrinter className="h-4 w-4" />
+                  {tagPrinting
+                    ? t("common.loading")
+                    : t("daily.tagMemberPrint", { tag: excelTag })}
+                </Button>
+              ) : null}
             </>
           }
         />
@@ -293,6 +332,16 @@ export default function DailyRegisterPrintClient() {
             rows={printRows}
             preview
           />
+          {excelTag && tagRows.length > 0 ? (
+            <div className="pointer-events-none absolute left-[-10000px] top-0 w-[1400px]">
+              <MonthRegisterPrint
+                ref={tagPrintRef}
+                month={month}
+                dayNumbers={dayNumbers}
+                rows={tagRows}
+              />
+            </div>
+          ) : null}
         </div>
       )}
     </PagePane>

@@ -17,6 +17,8 @@ export type MemberListParams = {
   wing?: string;
   wing_family?: string;
   rank?: string;
+  force?: string;
+  force_rank?: string;
   member_type?: string;
   date_from?: string;
   date_to?: string;
@@ -202,6 +204,18 @@ export async function listAllApprovedMembers(opts?: {
   );
   for (const data of rest) items.push(...(data.items ?? []));
   return items;
+}
+
+/** After a service-rank short name changes, member rows keep the new name. */
+export function renameMemberForceRank(force: string, fromRank: string, toRank: string) {
+  return apiJson<{ updated: number }>("/api/v1/catalog/force-rank-rename", {
+    method: "POST",
+    body: JSON.stringify({
+      force,
+      from_rank: fromRank,
+      to_rank: toRank,
+    }),
+  });
 }
 
 export function listMembers(params: MemberListParams = {}) {

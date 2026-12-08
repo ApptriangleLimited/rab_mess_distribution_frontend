@@ -20,6 +20,7 @@ ADMIN_SUB_WINGS = [
     "Dev Br",
     "Wksp Br",
     "HQ Br",
+    "New Mem Br",
 ]
 
 HQ_SUB_WINGS = [
