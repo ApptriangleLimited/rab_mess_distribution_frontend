@@ -430,6 +430,8 @@ export interface AppState {
   rank_labels_bn: Record<string, string>;
   /** Settings serial for each SRB rank (`short` → 1-based number). */
   rank_serials: Record<string, number>;
+  /** Server catalog generation. A slower save cannot delete a newer rank. */
+  catalog_rev: number;
   /** Forces linked under each SRB rank (`rab rank` → force labels). */
   rank_forces: Record<string, string[]>;
   /**

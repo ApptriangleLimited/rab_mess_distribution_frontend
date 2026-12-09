@@ -725,6 +725,7 @@ export function createSeedState(): AppState {
     rank_labels: { ...RANK_LABELS },
     rank_labels_bn: { ...RANK_LABELS_BN },
     rank_serials: { ...RANK_CATALOG_SERIALS },
+    catalog_rev: 0,
     rank_forces: {
       DAD: ["Army", "Police"],
       ...Object.fromEntries(

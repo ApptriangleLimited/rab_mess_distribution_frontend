@@ -91,6 +91,7 @@ CATALOG_KEYS = (
     "force_rank_cells",
     "paper_report_requests",
     "tag_request_routes",
+    "catalog_rev",
 )
 
 
@@ -675,8 +676,14 @@ def _merge_force_label_maps(existing, incoming) -> dict:
     return out
 
 
-def _merge_force_rank_catalog(existing: dict, incoming: dict) -> None:
-    """A refresh was saving the rank list from before Add rank finished."""
+def _merge_force_rank_catalog(existing: dict, incoming: dict, *, stale: bool) -> None:
+    """A refresh was saving the rank list from before Add rank finished.
+
+    A save that did not read the current catalog cannot tombstone a service
+    rank. Additions still merge. A delete sticks only from the current page.
+    """
+    if stale:
+        incoming["force_rank_removed"] = existing.get("force_rank_removed") or {}
     removed = _union_force_lists(
         existing.get("force_rank_removed"),
         incoming.get("force_rank_removed"),
@@ -713,17 +720,34 @@ def _merge_force_rank_catalog(existing: dict, incoming: dict) -> None:
 
 
 def apply_catalog(db: Session, body: dict) -> None:
-    row = db.get(CatalogState, "default")
+    row = (
+        db.query(CatalogState)
+        .filter(CatalogState.id == "default")
+        .with_for_update()
+        .one_or_none()
+    )
     if row is None:
         row = CatalogState(id="default", payload={})
         db.add(row)
+        db.flush()
     payload = dict(row.payload or {})
     incoming_body = dict(body)
+    try:
+        sent_rev = int(incoming_body.get("catalog_rev"))
+    except (TypeError, ValueError):
+        sent_rev = None
+    rev = int(payload.get("catalog_rev") or 0)
+    stale = sent_rev != rev
+    if stale and "force_ranks" in incoming_body:
+        incoming_body["force_ranks"] = _union_force_lists(
+            payload.get("force_ranks"),
+            incoming_body.get("force_ranks"),
+        )
     if any(
         key in incoming_body
         for key in ("force_rank_extras", "force_rank_removed", "force_rank_labels")
     ):
-        _merge_force_rank_catalog(payload, incoming_body)
+        _merge_force_rank_catalog(payload, incoming_body, stale=stale)
     for key in CATALOG_KEYS:
         if key not in incoming_body:
             continue
@@ -739,7 +763,10 @@ def apply_catalog(db: Session, body: dict) -> None:
         if key == "ranks":
             payload[key] = _union_string_list(existing, incoming)
             continue
+        if key == "catalog_rev":
+            continue
         payload[key] = incoming
+    payload["catalog_rev"] = rev + 1
     row.payload = payload
     flag_modified(row, "payload")
 

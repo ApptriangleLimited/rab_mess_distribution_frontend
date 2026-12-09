@@ -12,6 +12,7 @@ import {
   applyApiSnapshot,
   applyServerCatalog,
   getState,
+  rememberCatalogRev,
   setPersistHook,
   setState,
 } from "@/lib/store";
@@ -60,6 +61,7 @@ const CATALOG_KEYS = [
   "force_rank_cells",
   "paper_report_requests",
   "tag_request_routes",
+  "catalog_rev",
 ] as const;
 
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -84,6 +86,13 @@ function snapshotToState(data: AppSnapshot): Partial<AppState> {
 
 function catalogSlice(state: AppState): Partial<AppState> {
   return Object.fromEntries(CATALOG_KEYS.map((key) => [key, state[key]]));
+}
+
+/** Rank edits, ignoring the generation so remembering it is not a new edit. */
+function catalogStamp(state: AppState) {
+  const slice = catalogSlice(state);
+  delete slice.catalog_rev;
+  return JSON.stringify(slice);
 }
 
 function stateToPayload(state: AppState, includeCatalog = true) {
@@ -143,7 +152,13 @@ function saveCatalog(state: AppState) {
 
 /** Settings ranks, wings, forces, banks, and tag routes — the server row. */
 export async function pullServerCatalog() {
+  const before = catalogStamp(getState());
   const data = await apiJson<Record<string, unknown>>("/api/v1/catalog");
+  const rev = Number(data.catalog_rev);
+  if (catalogStamp(getState()) !== before) {
+    if (Number.isFinite(rev)) rememberCatalogRev(rev);
+    return data;
+  }
   applyServerCatalog(data);
   return data;
 }
@@ -162,15 +177,19 @@ export async function syncStoreFromApi() {
   if (!isCcApiEnabled() || !getAccessToken() || syncing) return;
   if (isLegacyLiveApi() || isApiFeatureMissing("snapshot")) return;
   syncing = true;
-  const catalogBefore = JSON.stringify(catalogSlice(getState()));
+  const catalogBefore = catalogStamp(getState());
   try {
     const remote = await fetchAppSnapshot();
-    const catalogNow = catalogSlice(getState());
-    const edited = JSON.stringify(catalogNow) !== catalogBefore;
+    const kept = catalogSlice(getState());
+    const edited = catalogStamp(getState()) !== catalogBefore;
     applyApiSnapshot(snapshotToState(remote));
     if (edited) {
       // The load started before the rank was added. Put the new catalog back.
-      setState((prev) => ({ ...prev, ...catalogNow }));
+      setState((prev) => ({ ...prev, ...kept }));
+      const rev = Number(
+        (remote as { catalog_rev?: unknown }).catalog_rev,
+      );
+      if (Number.isFinite(rev)) rememberCatalogRev(rev);
       persistDirty = true;
     }
   } catch (err) {
@@ -230,13 +249,21 @@ function catalogSaveRejected(err: unknown) {
 async function writeCurrent() {
   const state = getState();
   const catalogOnly = getSessionFromStorage()?.role === "mess";
-  const sentCatalog = JSON.stringify(catalogSlice(state));
+  const sentCatalog = catalogStamp(state);
   let catalogSaved = false;
   try {
     const saved = await saveCatalog(state);
+    const sentRev = Number(state.catalog_rev) || 0;
+    const rev = Number(saved?.catalog_rev);
+    if (Number.isFinite(rev)) rememberCatalogRev(rev);
     // Add rank can land while this request is still in flight. Putting the
     // response back would replace that rank with the list this request sent.
-    if (JSON.stringify(catalogSlice(getState())) !== sentCatalog) {
+    // A save that missed the current generation is merged as an addition only,
+    // so write this screen's list again now that we have the new generation.
+    if (
+      catalogStamp(getState()) !== sentCatalog ||
+      (Number.isFinite(rev) && rev !== sentRev + 1)
+    ) {
       flushAgain = true;
       return;
     }

@@ -1703,6 +1703,13 @@ export function rememberTagRequestRoutes(routes: AppState["tag_request_routes"])
 }
 
 /** Replace catalog fields with the server row. Does not save them again. */
+/** Keep the server generation without scheduling another catalog save. */
+export function rememberCatalogRev(rev: number) {
+  if (!Number.isFinite(rev) || !memory) return;
+  memory = { ...memory, catalog_rev: rev };
+  writeStorage(memory);
+}
+
 export function applyServerCatalog(data: Record<string, unknown>) {
   const prev = getState();
   const patch: Partial<AppState> = {};
@@ -1852,7 +1859,6 @@ export function getState(): AppState {
       catalogHealed = true;
       memory = normalizeState(memory);
       writeStorage(memory);
-      if (!persistPaused) persistHook?.(memory);
     }
     return memory;
   }
@@ -2307,6 +2313,7 @@ function normalizeState(state: AppState): AppState {
     tag_request_routes: ensureTagRequestRoutes(
       (state as AppState).tag_request_routes,
     ),
+    catalog_rev: Number(state.catalog_rev) || 0,
     tag_requests: apiBacked
       ? storedTagRequests(state.tag_requests)
       : ensureTagRequests(state.tag_requests, state.users ?? []),
@@ -2316,7 +2323,6 @@ function normalizeState(state: AppState): AppState {
 export function setState(next: AppState | ((prev: AppState) => AppState)) {
   const prev = getState();
   const resolved = typeof next === "function" ? next(prev) : next;
-  catalogHealed = false;
   memory = resolved;
   writeStorage(resolved);
   listeners.forEach((l) => l());
@@ -2361,6 +2367,7 @@ const EMPTY_SERVER_SNAPSHOT: AppState = {
   rank_labels: {},
   rank_labels_bn: {},
   rank_serials: {},
+  catalog_rev: 0,
   rank_forces: {},
   rank_equivalents: {},
   rank_force_wings: {},
