@@ -676,22 +676,48 @@ def _merge_force_label_maps(existing, incoming) -> dict:
     return out
 
 
+def _replace_force_label_maps(existing, incoming) -> dict:
+    """Current page wins per force, so a renamed rank does not keep the old label."""
+    existing = existing if isinstance(existing, dict) else {}
+    incoming = incoming if isinstance(incoming, dict) else {}
+    out = {str(force): labels for force, labels in existing.items()}
+    for force, got in incoming.items():
+        if isinstance(got, dict):
+            out[str(force)] = dict(got)
+    return out
+
+
+def _force_string_map(raw) -> dict:
+    if not isinstance(raw, dict):
+        return {}
+    return {str(force): _string_list(names) for force, names in raw.items()}
+
+
 def _merge_force_rank_catalog(existing: dict, incoming: dict, *, stale: bool) -> None:
     """A refresh was saving the rank list from before Add rank finished.
 
     A save that did not read the current catalog cannot tombstone a service
-    rank. Additions still merge. A delete sticks only from the current page.
+    rank. Additions still merge. A delete or rename sticks from the current page.
     """
     if stale:
         incoming["force_rank_removed"] = existing.get("force_rank_removed") or {}
-    removed = _union_force_lists(
-        existing.get("force_rank_removed"),
-        incoming.get("force_rank_removed"),
-    )
-    extras = _union_force_lists(
-        existing.get("force_rank_extras"),
-        incoming.get("force_rank_extras"),
-    )
+        removed = _union_force_lists(
+            existing.get("force_rank_removed"),
+            incoming.get("force_rank_removed"),
+        )
+        extras = _union_force_lists(
+            existing.get("force_rank_extras"),
+            incoming.get("force_rank_extras"),
+        )
+    else:
+        # Forces this page sent are the edited list (a rename drops the old
+        # short name). Forces it did not send stay as already saved.
+        removed = _force_string_map(existing.get("force_rank_removed"))
+        extras = _force_string_map(existing.get("force_rank_extras"))
+        if isinstance(incoming.get("force_rank_removed"), dict):
+            removed.update(_force_string_map(incoming.get("force_rank_removed")))
+        if isinstance(incoming.get("force_rank_extras"), dict):
+            extras.update(_force_string_map(incoming.get("force_rank_extras")))
     incoming_extras = (
         incoming.get("force_rank_extras")
         if isinstance(incoming.get("force_rank_extras"), dict)
@@ -716,7 +742,12 @@ def _merge_force_rank_catalog(existing: dict, incoming: dict, *, stale: bool) ->
         "force_rank_labels_bn",
         "force_rank_serials",
     ):
-        incoming[key] = _merge_force_label_maps(existing.get(key), incoming.get(key))
+        if key not in incoming:
+            continue
+        if stale:
+            incoming[key] = _merge_force_label_maps(existing.get(key), incoming.get(key))
+        else:
+            incoming[key] = _replace_force_label_maps(existing.get(key), incoming.get(key))
 
 
 def apply_catalog(db: Session, body: dict) -> None:
@@ -761,7 +792,13 @@ def apply_catalog(db: Session, body: dict) -> None:
             payload[key] = _merge_tag_request_routes(existing, incoming)
             continue
         if key == "ranks":
-            payload[key] = _union_string_list(existing, incoming)
+            # An older screen can add a rank it just created, but it cannot
+            # put a renamed rank's previous short name back.
+            payload[key] = (
+                _union_string_list(existing, incoming)
+                if stale
+                else _string_list(incoming)
+            )
             continue
         if key == "catalog_rev":
             continue

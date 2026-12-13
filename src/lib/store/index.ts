@@ -41,7 +41,6 @@ import {
   RANK_LABELS_BN,
   RANK_CATALOG_SERIALS,
   canonicalRankName,
-  isPreviousSrbRankCatalog,
   STORE_KEY,
   WINGS,
   WING_LABELS,
@@ -939,27 +938,36 @@ function ensureForceSerials(
   return out;
 }
 
+function savedRankList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => String(item ?? "").trim()).filter(Boolean);
+}
+
+/** AASI / ANCE catalogs only. A renamed SI is not one of these. */
+function isRetiredSrbAliasList(ranks: string[]): boolean {
+  const set = new Set(ranks.map((rank) => rank.toLowerCase()));
+  return set.has("aasi") || set.has("ance");
+}
+
 function ensureRanks(raw: unknown): string[] {
-  // Always keep core SRB catalog; append user-added ranks after.
+  // Legacy lists upgrade once. A saved edit (renamed or removed short name)
+  // stays as saved — putting the old catalog name back made the edit vanish
+  // on refresh.
   if (isLegacyRanks(raw)) return [...RANKS];
-  const base: string[] = [...RANKS];
-  const seen = new Set<string>(base.map((r) => r.toLowerCase()));
-  if (!Array.isArray(raw)) return base;
-  const catalog = raw.map((item) => String(item ?? "").trim());
-  for (const item of raw) {
-    const label = canonicalRankName(
-      String(item ?? "")
-        .trim()
-        .replace(/\s+/g, " "),
-      catalog,
-    );
+  const saved = savedRankList(raw);
+  const retired = isRetiredSrbAliasList(saved);
+  if (!Array.isArray(raw)) return [...RANKS];
+  const out: string[] = retired ? [...RANKS] : [];
+  const seen = new Set<string>(out.map((rank) => rank.toLowerCase()));
+  for (const item of saved) {
+    const label = canonicalRankName(item.replace(/\s+/g, " "));
     if (!label) continue;
     const key = label.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    base.push(label);
+    out.push(label);
   }
-  return base;
+  return out.length ? out : [...RANKS];
 }
 
 function ensureSrbRankLabels(
@@ -1013,9 +1021,6 @@ function ensureSrbRankLabelsBn(
       out[rank] = catalog;
       continue;
     }
-    if (rank === "Cook") {
-      out[rank] = catalog;
-    }
   }
   return out;
 }
@@ -1047,14 +1052,12 @@ function remapRankKeyedRecord<T>(
   mapValue: (value: unknown) => T | undefined,
 ): Record<string, T> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const catalog = Object.keys(raw as Record<string, unknown>);
   const out: Record<string, T> = {};
   for (const [short, value] of Object.entries(raw as Record<string, unknown>)) {
     const key = canonicalRankName(
       String(short ?? "")
         .trim()
         .replace(/\s+/g, " "),
-      catalog,
     );
     if (!key) continue;
     const next = mapValue(value);
@@ -1822,12 +1825,7 @@ export function getState(): AppState {
       !memory.rank_labels_bn ||
       !memory.rank_serials ||
       memory.ranks.some((rank) => memory!.rank_serials?.[rank] == null);
-    const officialSrbRanksStale =
-      isPreviousSrbRankCatalog(memory!.ranks) ||
-      RANKS.some(
-        (rank) =>
-          !memory!.ranks.some((have) => have.toLowerCase() === rank.toLowerCase()),
-      );
+    const officialSrbRanksStale = isRetiredSrbAliasList(memory!.ranks);
     const authStale = memory.authorized.some((row) => {
       const wings = row.wings ?? {};
       if (Object.keys(wings).length === 0) return false;
