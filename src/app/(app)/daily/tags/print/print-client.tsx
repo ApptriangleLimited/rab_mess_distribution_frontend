@@ -213,9 +213,13 @@ export default function DailyRegisterPrintClient() {
   function onDownloadExcel() {
     if (!canAct) return;
     downloadDailyTagExcel({
-      dates: columnDates,
+      month,
+      dayNumbers,
       rows: printRows,
-      tag: excelTag,
+      filename: `attendance-register-${month}.xls`,
+      sheetTitle: `Attendance Register — ${monthLabel}`,
+      signLabel: "Daily SI",
+      wingSerial: wingPrintOrder(),
     });
   }
 
