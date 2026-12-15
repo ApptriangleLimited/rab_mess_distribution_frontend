@@ -524,6 +524,8 @@ export function RegisterBoard({
   }
 
   async function savedQueue(tag: DailyTag, trgTone?: TrgTone) {
+    // Admin Daily RR writes the tag now. Daily still follows the approval route.
+    if (unlockPast) return "immediate";
     if (isCcApiEnabled()) {
       try {
         await pullSavedTagRequestRoutes();
