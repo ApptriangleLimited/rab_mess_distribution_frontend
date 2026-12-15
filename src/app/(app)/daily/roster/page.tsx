@@ -210,7 +210,7 @@ export default function RosterPage() {
           value={filters}
           onChange={setFiltersAndResetPage}
         />
-        {loading ? (
+        {loading && users.length === 0 ? (
           <LoadingScreen />
         ) : (
           <UserTable

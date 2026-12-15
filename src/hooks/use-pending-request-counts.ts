@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useStore } from "@/hooks/use-store";
+import { useStoreFields } from "@/hooks/use-store";
 import { onCcDataChange } from "@/lib/api/cc-events";
 import { isCcApiEnabled } from "@/lib/api/mode";
 import { isApiFeatureMissing, isLegacyLiveApi } from "@/lib/api/compat";
@@ -20,7 +20,7 @@ const emptyCounts: PendingRequestCounts = {
 };
 
 export function usePendingRequestCounts() {
-  const { tag_requests } = useStore();
+  const { tag_requests } = useStoreFields(["tag_requests"]);
   const apiOn = isCcApiEnabled();
   const [apiCounts, setApiCounts] = useState<PendingRequestCounts>(emptyCounts);
   const [tick, setTick] = useState(0);

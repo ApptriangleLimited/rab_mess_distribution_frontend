@@ -1665,27 +1665,49 @@ function readStorage(): AppState | null {
 }
 
 let writeTimer: ReturnType<typeof setTimeout> | null = null;
+let idleWrite: number | null = null;
 let pendingState: AppState | null = null;
 
-export function flushStorage() {
-  if (!pendingState || typeof window === "undefined") return;
-  try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(pendingState));
-  } catch {
-    // Ignore quota errors
-  }
-  pendingState = null;
+function cancelScheduledWrite() {
   if (writeTimer) {
     clearTimeout(writeTimer);
     writeTimer = null;
+  }
+  if (idleWrite != null && typeof cancelIdleCallback === "function") {
+    cancelIdleCallback(idleWrite);
+    idleWrite = null;
+  }
+}
+
+export function flushStorage() {
+  cancelScheduledWrite();
+  const state = pendingState;
+  if (!state || typeof window === "undefined") return;
+  pendingState = null;
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore quota errors
   }
 }
 
 function writeStorage(state: AppState) {
   if (typeof window === "undefined") return;
   pendingState = state;
-  if (writeTimer) clearTimeout(writeTimer);
-  writeTimer = setTimeout(flushStorage, 50);
+  cancelScheduledWrite();
+  // Stringifying the whole register blocks clicks. Wait until the browser is idle.
+  writeTimer = setTimeout(() => {
+    writeTimer = null;
+    const run = () => {
+      idleWrite = null;
+      flushStorage();
+    };
+    if (typeof requestIdleCallback === "function") {
+      idleWrite = requestIdleCallback(run, { timeout: 1200 });
+    } else {
+      run();
+    }
+  }, 400);
 }
 
 if (typeof window !== "undefined") {
@@ -1745,6 +1767,7 @@ export function getState(): AppState {
   if (typeof window !== "undefined" && isCcApiEnabled()) {
     apiBacked = true;
   }
+  if (memory && catalogHealed && isCurrentSeed(memory)) return memory;
   if (memory && isCurrentSeed(memory)) {
     const hasBanned = memory.wings.some((w) => {
       const key = w.toLowerCase();
@@ -1840,24 +1863,23 @@ export function getState(): AppState {
             .length < MIN_TAG_REQUESTS_PER_QUEUE,
       );
     if (
-      !catalogHealed &&
-      (hasBanned ||
-        officialLabelsStale ||
-        adminHqCatalogStale ||
-        forceCatalogMetaMissing ||
-        rankCatalogMetaMissing ||
-        officialSrbRanksStale ||
-        officialServiceRanksStale ||
-        forceRankCatalogMetaMissing ||
-        catalogMetaMissing ||
-        authStale ||
-        shortRequestQueues ||
-        (!apiBacked && isLegacyDemoSenders(memory.senders)))
+      hasBanned ||
+      officialLabelsStale ||
+      adminHqCatalogStale ||
+      forceCatalogMetaMissing ||
+      rankCatalogMetaMissing ||
+      officialSrbRanksStale ||
+      officialServiceRanksStale ||
+      forceRankCatalogMetaMissing ||
+      catalogMetaMissing ||
+      authStale ||
+      shortRequestQueues ||
+      (!apiBacked && isLegacyDemoSenders(memory.senders))
     ) {
-      catalogHealed = true;
       memory = normalizeState(memory);
       writeStorage(memory);
     }
+    catalogHealed = true;
     return memory;
   }
 

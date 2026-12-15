@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -50,7 +51,7 @@ import { tagLabel } from "@/i18n";
 import { dailyUserHref, DAILY_RR_HREF } from "@/lib/daily-back";
 import { useI18n, useT } from "@/i18n/provider";
 import { usePagination } from "@/hooks/use-pagination";
-import { useStore } from "@/hooks/use-store";
+import { useStoreFields } from "@/hooks/use-store";
 import {
   canAssignOnDate,
   isBeforeJoin,
@@ -63,7 +64,6 @@ import { listAllTags } from "@/lib/store/rates";
 import { countRegisterTags } from "@/lib/store/register-totals";
 import { formatMemberWing } from "@/lib/store/org-options";
 import { compareUsers } from "@/lib/store/users";
-import { downloadDayMsCdPdf } from "@/lib/download-day-ms-cd-pdf";
 import { TAG_CELL, tagCellClass } from "@/lib/tag-colors";
 import { tagDisplayClass } from "@/lib/trg-tone";
 import {
@@ -137,6 +137,38 @@ const NAME_STICKY_W = 173;
 const RESULT_TAG_W = 40;
 const RESULT_LEFT0 = NAME_STICKY_LEFT + NAME_STICKY_W;
 
+function dragBounds(stroke: DragStroke) {
+  const lo =
+    stroke.startDate <= stroke.endDate ? stroke.startDate : stroke.endDate;
+  const hi =
+    stroke.startDate <= stroke.endDate ? stroke.endDate : stroke.startDate;
+  return { lo, hi };
+}
+
+/** Paint the drag range on the cells themselves so the grid does not re-render per day. */
+function paintDragPreview(stroke: DragStroke) {
+  const { lo, hi } = dragBounds(stroke);
+  document.querySelectorAll(".reg-drag-on").forEach((el) => {
+    el.classList.remove("reg-drag-on");
+  });
+  const userId =
+    typeof CSS !== "undefined" && CSS.escape
+      ? CSS.escape(stroke.userId)
+      : stroke.userId.replace(/"/g, "");
+  document
+    .querySelectorAll<HTMLElement>(`[data-reg-user="${userId}"][data-reg-date]`)
+    .forEach((el) => {
+      const date = el.dataset.regDate ?? "";
+      if (date >= lo && date <= hi) el.classList.add("reg-drag-on");
+    });
+}
+
+function clearDragPreview() {
+  document.querySelectorAll(".reg-drag-on").forEach((el) => {
+    el.classList.remove("reg-drag-on");
+  });
+}
+
 export function RegisterBoard({
   users,
   month,
@@ -156,6 +188,8 @@ export function RegisterBoard({
   projectedTagMembers,
   toolbarEnd,
   memberBack = DAILY_RR_HREF,
+  /** Admin Daily RR paints past days. Daily stays locked to today and later. */
+  unlockPast = false,
 }: {
   users: User[];
   month: string;
@@ -190,17 +224,26 @@ export function RegisterBoard({
   toolbarEnd?: ReactNode;
   /** Where member name links should return (Daily RR by default). */
   memberBack?: string;
+  unlockPast?: boolean;
 }) {
   void _paintTag;
   void _onPaintTagChange;
   const memberHref = (id: string) => dailyUserHref(id, memberBack);
+  function canEditDate(date: string) {
+    return unlockPast || isDailyDateEditable(date, todayISO);
+  }
 
   const t = useT();
   const { locale } = useI18n();
   const { toast } = useToast();
-  const state = useStore();
+  const state = useStoreFields([
+    "rates",
+    "tag_requests",
+    "boro_khana_dates",
+  ]);
   /** Sticky tag-count + All cols (consume-style totals). */
   const [showResultCols, setShowResultCols] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const reduceMotion = useReducedMotion();
   const resultColMotion = reduceMotion
     ? undefined
@@ -312,6 +355,8 @@ export function RegisterBoard({
     setRangeMenu(null);
     setDrag(null);
     dragRef.current = null;
+    setDragging(false);
+    clearDragPreview();
   }, []);
 
   const openRangeMenu = useCallback(
@@ -330,7 +375,7 @@ export function RegisterBoard({
           ? stroke.endDate
           : stroke.startDate;
       const dates = eachISODate(lo, hi).filter(
-        (date) => isDailyDateEditable(date, todayISO) && canAssignOnDate(user, date),
+        (date) => canEditDate(date) && canAssignOnDate(user, date),
       );
       if (dates.length === 0) {
         setDrag(null);
@@ -338,7 +383,7 @@ export function RegisterBoard({
       }
 
       const selected =
-        isDailyDateEditable(stroke.startDate, todayISO) &&
+        canEditDate(stroke.startDate) &&
         canAssignOnDate(user, stroke.startDate)
           ? stroke.startDate
           : dates[0];
@@ -396,6 +441,8 @@ export function RegisterBoard({
   const commitDrag = useCallback(() => {
     const stroke = dragRef.current;
     dragRef.current = null;
+    clearDragPreview();
+    setDragging(false);
     if (!stroke) {
       setDrag(null);
       return;
@@ -417,11 +464,11 @@ export function RegisterBoard({
       const userId = cell.dataset.regUser;
       const date = cell.dataset.regDate;
       if (!userId || !date || userId !== stroke.userId) return;
-      if (!isDailyDateEditable(date, todayISO)) return;
+      if (!canEditDate(date)) return;
       if (stroke.endDate === date) return;
       const next = { ...stroke, endDate: date };
       dragRef.current = next;
-      setDrag(next);
+      paintDragPreview(next);
     };
 
     const onUp = () => {
@@ -449,7 +496,7 @@ export function RegisterBoard({
 
   function startDrag(userId: string, date: string) {
     if (rangeMenu) return;
-    if (!isDailyDateEditable(date, todayISO)) return;
+    if (!canEditDate(date)) return;
     const user = users.find((u) => u.id === userId);
     if (user && !canAssignOnDate(user, date)) return;
     const stroke: DragStroke = {
@@ -458,8 +505,14 @@ export function RegisterBoard({
       endDate: date,
     };
     dragRef.current = stroke;
-    setDrag(stroke);
+    setDragging(true);
+    paintDragPreview(stroke);
   }
+
+  useLayoutEffect(() => {
+    const stroke = dragRef.current;
+    if (dragging && stroke) paintDragPreview(stroke);
+  }, [dragging]);
 
   function inDragPreview(userId: string, date: string) {
     if (!drag || drag.userId !== userId) return false;
@@ -569,7 +622,7 @@ export function RegisterBoard({
     const to = rangeMenu.toDate || from;
     const dates = eachISODate(from, to).filter(
       (date) =>
-        isDailyDateEditable(date, todayISO) &&
+        canEditDate(date) &&
         (!user || canAssignOnDate(user, date)),
     );
     if (dates.length === 0) return;
@@ -629,7 +682,7 @@ export function RegisterBoard({
     const user = users.find((u) => u.id === userId);
     const dates = eachISODate(fromDate, toDate).filter(
       (date) =>
-        isDailyDateEditable(date, todayISO) &&
+        canEditDate(date) &&
         (!user || canAssignOnDate(user, date)),
     );
     if (dates.length === 0) return;
@@ -644,7 +697,7 @@ export function RegisterBoard({
     const user = users.find((u) => u.id === userId);
     const dates = eachISODate(fromDate, toDate).filter(
       (date) =>
-        isDailyDateEditable(date, todayISO) &&
+        canEditDate(date) &&
         (!user || canAssignOnDate(user, date)),
     );
     if (dates.length === 0) return;
@@ -744,7 +797,7 @@ export function RegisterBoard({
         <div
           className={cn(
             "overflow-x-auto bg-white dark:bg-neutral-950",
-            drag && "select-none",
+            (drag || dragging) && "select-none",
           )}
         >
           <table className="w-max min-w-full border-collapse text-left text-sm">
@@ -793,7 +846,7 @@ export function RegisterBoard({
                 </th>
                 {columnDates.map((date, i) => {
                   const isToday = date === todayISO;
-                  const past = !isDailyDateEditable(date, todayISO);
+                  const past = !canEditDate(date);
                   const isBk = bkDates.has(date);
                   const dayNum = Number(date.slice(8, 10));
                   const showMonth =
@@ -1123,7 +1176,7 @@ export function RegisterBoard({
                       const locked =
                         beforeJoin ||
                         afterOut ||
-                        !isDailyDateEditable(date, todayISO);
+                        !canEditDate(date);
                       let tag = stored;
                       let isGhost = false;
                       if (stored) {
@@ -1188,7 +1241,7 @@ export function RegisterBoard({
                           contR={contR}
                           preview={
                             preview &&
-                            isDailyDateEditable(date, todayISO) &&
+                            canEditDate(date) &&
                             !afterOut
                           }
                           locale={locale}
@@ -1283,7 +1336,7 @@ export function RegisterBoard({
               allowClear
               fromDate={rangeMenu.fromDate}
               toDate={rangeMenu.toDate}
-              minDate={dailyEditMinDate(todayISO)}
+              minDate={unlockPast ? "2000-01-01" : dailyEditMinDate(todayISO)}
               onFromDate={(fromDate) =>
                 setRangeMenu((cur) => (cur ? { ...cur, fromDate } : cur))
               }
@@ -1403,7 +1456,12 @@ function DayMsCdPeek({
   const { locale } = useI18n();
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
-  const state = useStore();
+  const state = useStoreFields([
+    "boro_khana_dates",
+    "assignments",
+    "users",
+    "suppressed_carries",
+  ]);
   const reduceMotion = useReducedMotion();
   const open = Boolean(date);
   const [peekFilter, setPeekFilter] = useState<"all" | "MS" | "CD">("all");
@@ -1715,13 +1773,16 @@ function DayMsCdPeek({
                     size="sm"
                     className="rounded-xl"
                     onClick={() => {
-                      downloadDayMsCdPdf({
+                      const payload = {
                         date,
                         ms: lists.ms,
                         cd: lists.cd,
                         include: peekFilter,
                         filename: `ms-cd-${date}${peekFilter === "all" ? "" : `-${peekFilter.toLowerCase()}`}.pdf`,
-                      });
+                      };
+                      void import("@/lib/download-day-ms-cd-pdf").then(
+                        ({ downloadDayMsCdPdf }) => downloadDayMsCdPdf(payload),
+                      );
                     }}
                   >
                     <IconDownload className="h-4 w-4" />
@@ -1832,7 +1893,7 @@ export function PaintTagSelect({
 }) {
   const t = useT();
   const { locale } = useI18n();
-  const state = useStore();
+  const state = useStoreFields(["rates"]);
   const tags = listAllTags();
   const current = paintTag || "__none__";
   void state.rates;

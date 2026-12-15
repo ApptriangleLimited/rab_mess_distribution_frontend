@@ -3,6 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import {
+  IconCalendarWeek,
   IconChartBar,
   IconFileReport,
   IconLayoutDashboard,
@@ -33,6 +34,13 @@ const DASHBOARD_TAB: Tab = {
   labelKey: "nav.adminDashboard",
   icon: IconLayoutDashboard,
   match: (path) => path === "/admin",
+};
+
+const DAILY_RR_TAB: Tab = {
+  href: "/admin/daily-rr",
+  labelKey: "nav.dailyCockpit",
+  icon: IconCalendarWeek,
+  match: (path) => path.startsWith("/admin/daily-rr"),
 };
 
 const REPORT_REQUESTS_TAB: Tab = {
@@ -155,6 +163,7 @@ export function RationTabs({
   const tabs = showDashboard
     ? [
         DASHBOARD_TAB,
+        DAILY_RR_TAB,
         REPORT_REQUESTS_TAB,
         USERS_TAB,
         ...ADMIN_WORK_TABS,

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { DateRangePicker } from "@/components/shared/date-range-picker";
 import {
   SearchFilterBar,
@@ -19,7 +20,7 @@ import {
   SettingsRankFilter,
   SettingsWingFilter,
 } from "@/components/shared/settings-catalog-filters";
-import { useStore } from "@/hooks/use-store";
+import { useStoreFields } from "@/hooks/use-store";
 import {
   isAdminRootName,
   listWingChildrenFrom,
@@ -77,7 +78,27 @@ export function UserFiltersBar({
   onChange,
 }: Props) {
   const t = useT();
-  const state = useStore();
+  const state = useStoreFields(["wings", "wing_parent"]);
+  const [searchDraft, setSearchDraft] = useState(value.q ?? "");
+  const valueRef = useRef(value);
+  const onChangeRef = useRef(onChange);
+  valueRef.current = value;
+  onChangeRef.current = onChange;
+
+  useEffect(() => {
+    setSearchDraft(value.q ?? "");
+  }, [value.q]);
+
+  useEffect(() => {
+    const current = valueRef.current.q ?? "";
+    if (searchDraft === current) return;
+    const id = window.setTimeout(() => {
+      const latest = valueRef.current;
+      if ((latest.q ?? "") === searchDraft) return;
+      onChangeRef.current({ ...latest, q: searchDraft });
+    }, 280);
+    return () => window.clearTimeout(id);
+  }, [searchDraft]);
   const selectedWing = value.wing && value.wing !== "all" ? value.wing : "";
   const cascade = memberWingCascade(selectedWing);
   const mainWing = selectedWing ? cascade.main || selectedWing : "all";
@@ -105,8 +126,8 @@ export function UserFiltersBar({
 
   return (
     <SearchFilterBar
-      search={value.q ?? ""}
-      onSearchChange={(q) => patch({ q })}
+      search={searchDraft}
+      onSearchChange={setSearchDraft}
       searchPlaceholder={t("cc.searchPlaceholder")}
       searchClassName="min-w-[9rem] max-w-[13rem] shrink"
       filtersActive={filtersActive}

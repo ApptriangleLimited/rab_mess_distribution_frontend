@@ -711,3 +711,11 @@ th.beftn-acct {
 .dark .consume-col-titles th {
   color: #fafafa !important;
 }
+
+/* Daily register drag highlight. Applied on the cell node so dragging does not redraw the grid. */
+.reg-drag-on {
+  background-color: color-mix(in srgb, var(--primary) 22%, transparent) !important;
+}
+.dark .reg-drag-on {
+  background-color: color-mix(in srgb, var(--primary) 35%, transparent) !important;
+}

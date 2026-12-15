@@ -196,6 +196,12 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
       chip: "teal",
     },
     {
+      href: "/admin/daily-rr",
+      labelKey: "nav.dailyCockpit",
+      icon: IconTags,
+      chip: "emerald",
+    },
+    {
       href: "/admin/report-requests",
       labelKey: "nav.reportRequests",
       icon: IconSend,

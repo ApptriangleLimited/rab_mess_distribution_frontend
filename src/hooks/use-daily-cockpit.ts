@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 function useDebouncedValue<T>(value: T, ms: number) {
   const [debounced, setDebounced] = useState(value);
@@ -92,6 +92,7 @@ export function useDailyCockpit({
   const { toast } = useToast();
   const qDebounced = useDebouncedValue(q, 280);
   const [loading, setLoading] = useState(false);
+  const hasRows = useRef(false);
   const [users, setUsers] = useState<User[]>([]);
   const [cells, setCells] = useState<AssignmentCell[]>([]);
   const [boroKhanaDates, setBoroKhanaDates] = useState<string[]>([]);
@@ -102,7 +103,7 @@ export function useDailyCockpit({
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (!hasRows.current) setLoading(true);
     try {
       const wingFilter = wing !== "all" ? wing : undefined;
       const wingFamily = wingFilter ? "1" : undefined;
@@ -135,12 +136,12 @@ export function useDailyCockpit({
             }).catch(() => null)
           : Promise.resolve(null),
       ]);
-      setUsers(
-        memberRes.items
-          .map(memberToUser)
-          .filter(isCockpitMember)
-          .sort(compareUsers),
-      );
+      const nextUsers = memberRes.items
+        .map(memberToUser)
+        .filter(isCockpitMember)
+        .sort(compareUsers);
+      hasRows.current = nextUsers.length > 0;
+      setUsers(nextUsers);
       setCells(assignRes.items);
       setBoroKhanaDates(bkRes.dates);
       setApprovedDates(locksRes.dates);
@@ -154,6 +155,7 @@ export function useDailyCockpit({
         }
       }
     } catch (err) {
+      hasRows.current = false;
       setUsers([]);
       setCells([]);
       setBoroKhanaDates([]);

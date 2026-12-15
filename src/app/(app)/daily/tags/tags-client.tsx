@@ -37,7 +37,7 @@ import {
   tagCellClass,
 } from "@/components/daily/register-board";
 import { useDailyCockpit } from "@/hooks/use-daily-cockpit";
-import { useStore } from "@/hooks/use-store";
+import { useStoreFields } from "@/hooks/use-store";
 import { isDailyApiEnabled } from "@/lib/api/mode";
 import { MEMBER_TYPES } from "@/lib/constants";
 import {
@@ -46,6 +46,7 @@ import {
   monthDateBounds,
   todayISO,
 } from "@/lib/date";
+import { DAILY_RR_HREF } from "@/lib/daily-back";
 import {
   autoApplyCarryForward,
   clearTag,
@@ -85,11 +86,27 @@ function orderTags(tags: DailyTag[]) {
   return [...head, ...rest];
 }
 
-export default function TagsPageClient() {
+export default function TagsPageClient({
+  headerTabs,
+  unlockPast = false,
+  printBase = "/daily/tags/print",
+  memberBack = DAILY_RR_HREF,
+}: {
+  headerTabs?: ReactNode;
+  /** Admin only. Daily RR keeps today-and-future lock. */
+  unlockPast?: boolean;
+  printBase?: string;
+  memberBack?: string;
+} = {}) {
   const t = useT();
   const { locale } = useI18n();
   const apiOn = isDailyApiEnabled();
-  const state = useStore();
+  const state = useStoreFields([
+    "rates",
+    "users",
+    "assignments",
+    "suppressed_carries",
+  ]);
   const reduceMotion = useReducedMotion();
   const today = todayISO();
   const initial = defaultRange();
@@ -263,8 +280,8 @@ export default function TagsPageClient() {
     if (memberType !== "all") params.set("member_type", memberType);
     params.set("status", memberStatus);
     if (tagFilter !== "all") params.set("tag", tagFilter);
-    return `/daily/tags/print?${params.toString()}`;
-  }, [month, dateFrom, dateTo, q, rank, wing, memberType, memberStatus, tagFilter]);
+    return `${printBase}?${params.toString()}`;
+  }, [month, dateFrom, dateTo, q, rank, wing, memberType, memberStatus, tagFilter, printBase]);
 
   function onTagChange(
     userId: string,
@@ -275,13 +292,16 @@ export default function TagsPageClient() {
   ) {
     const user = users.find((u) => u.id === userId);
     if (user && !canAssignOnDate(user, date)) return;
+    const lockMeta = unlockPast ? { ignoreDateLock: true as const } : undefined;
     if (apiOn) void cockpit.onTagChange(userId, date, tag, trgTone, wrCode);
-    else if (!tag) clearTag(userId, date);
+    else if (!tag) clearTag(userId, date, lockMeta);
     else {
-      const meta =
-        trgTone || wrCode
+      const meta = {
+        ...(trgTone || wrCode
           ? { trg_tone: trgTone, wr_code: wrCode }
-          : undefined;
+          : {}),
+        ...lockMeta,
+      };
       setTag(userId, date, tag, "daily", meta);
     }
   }
@@ -297,10 +317,12 @@ export default function TagsPageClient() {
     if (user && dates.every((d) => !canAssignOnDate(user, d))) return;
     if (apiOn) void cockpit.onPaintRange(userId, dates, tag, trgTone, wrCode);
     else {
-      const meta =
-        trgTone || wrCode
+      const meta = {
+        ...(trgTone || wrCode
           ? { trg_tone: trgTone, wr_code: wrCode }
-          : undefined;
+          : {}),
+        ...(unlockPast ? { ignoreDateLock: true as const } : {}),
+      };
       setTagRange(userId, dates, tag, "daily", meta);
     }
   }
@@ -355,7 +377,7 @@ export default function TagsPageClient() {
             <PageHeader
               title={t("pages.dailyTags.title")}
               subtitle={t("pages.dailyTags.subtitle", { month })}
-              center={<DailyTabs />}
+              center={headerTabs ?? <DailyTabs />}
               actions={
                 <div className="flex flex-nowrap items-center justify-end gap-1.5">
                   <Input
@@ -493,6 +515,8 @@ export default function TagsPageClient() {
               }
               dateFrom={dateFrom}
               dateTo={dateTo}
+              unlockPast={unlockPast}
+              memberBack={memberBack}
               toolbarEnd={
                 <ActiveInactiveToggle
                   value={memberStatus}

@@ -19,8 +19,10 @@ DHAKA = ZoneInfo("Asia/Dhaka")
 router = APIRouter()
 
 
-def daily_day_writable(day: date) -> bool:
-    """Today and future days only. Every past day, including 1–6 December 2026, locks after midnight in Dhaka."""
+def daily_day_writable(day: date, staff: Staff | None = None) -> bool:
+    """Today and future days only. Admin may paint any day, including the past."""
+    if staff is not None and staff.role == "admin":
+        return True
     today = datetime.now(DHAKA).date()
     return day >= today
 
@@ -536,11 +538,14 @@ def fill_missing_default_tags(
     end: date,
     stored_map: dict,
     suppressed: set[tuple[str, date]],
+    include_future: bool = False,
 ) -> int:
     """Insert the default tag on empty days in the current month only.
 
     A day that already has a saved tag is never updated or deleted.
     Previous months are left exactly as stored.
+    Opening a month stops at today. grant_default_tag_from_today still
+    writes the rest of the month by passing include_future=True.
     """
     today = date.today()
     month_start = date(today.year, today.month, 1)
@@ -566,6 +571,8 @@ def fill_missing_default_tags(
             continue
         tone = infer_trg_tone(member.force) if default == "TRG" else None
         for day in each_date(start, end):
+            if not include_future and day > today:
+                continue
             key = (member.id, day)
             if key in seen:
                 continue
@@ -683,7 +690,9 @@ def grant_default_tag_from_today(db: Session, member: Member) -> int:
         )
         .all()
     }
-    return fill_missing_default_tags(db, [member], today, end, stored, suppressed)
+    return fill_missing_default_tags(
+        db, [member], today, end, stored, suppressed, include_future=True
+    )
 
 
 def infer_trg_tone(force: str | None, trg_tone: str | None = None) -> str:
@@ -850,6 +859,7 @@ def list_assignments(
     wing: str | None = None,
     wing_family: str | None = None,
     q: str | None = None,
+    persist_defaults: bool = Query(True),
     _staff: Staff = Depends(current_staff),
     db: Session = Depends(get_db),
 ):
@@ -864,6 +874,7 @@ def list_assignments(
         wing=wing,
         wing_family=wing_family,
         q=q,
+        persist=1 if persist_defaults else 0,
     )
     if sync_due_jl(db):
         db.commit()
@@ -876,7 +887,9 @@ def list_assignments(
     members, stored_map, suppressed = load_window(
         db, start, end, q, rank, wing, member_id, wing_family
     )
-    if fill_missing_default_tags(db, members, start, end, stored_map, suppressed):
+    if persist_defaults and fill_missing_default_tags(
+        db, members, start, end, stored_map, suppressed
+    ):
         db.commit()
         bust_daily()
         members, stored_map, suppressed = load_window(
@@ -1009,7 +1022,7 @@ def put_assignment(
         tag = normalize_tag(body.tag)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    if not daily_day_writable(day):
+    if not daily_day_writable(day, staff):
         raise HTTPException(status_code=409, detail="Previous tags cannot be changed")
     if not can_write_tag(member, day, tag):
         raise HTTPException(status_code=409, detail="Cannot assign tag on this date")
@@ -1058,7 +1071,7 @@ def delete_assignment(
     if member is None:
         raise HTTPException(status_code=404, detail="User not found")
     target = parse_day(day)
-    if not daily_day_writable(target):
+    if not daily_day_writable(target, staff):
         raise HTTPException(status_code=409, detail="Previous tags cannot be changed")
     if not can_assign(member, target):
         raise HTTPException(status_code=409, detail="Cannot clear tag on this date")
@@ -1117,7 +1130,7 @@ def put_assignment_range(
     write_days = []
     for raw in body.dates:
         day = parse_day(raw)
-        if not daily_day_writable(day):
+        if not daily_day_writable(day, staff):
             continue
         write_days.append(day)
     for day in write_days:
@@ -1173,7 +1186,7 @@ def approve_day(
     db: Session = Depends(get_db),
 ):
     target = parse_day(day)
-    if not daily_day_writable(target):
+    if not daily_day_writable(target, staff):
         raise HTTPException(status_code=409, detail="Previous tags cannot be changed")
     if sync_due_jl(db):
         db.commit()

@@ -9,6 +9,9 @@ export function safeDailyBack(raw: string | null | undefined): string {
   const value = (raw || "").trim();
   if (value.startsWith("//") || value.includes("://")) return DAILY_ROSTER_HREF;
   if (value.startsWith("/daily")) return value;
+  if (value === "/admin/daily-rr" || value.startsWith("/admin/daily-rr?")) {
+    return value;
+  }
   if (value === "/mess/ledger" || value.startsWith("/mess/ledger?")) return value;
   return DAILY_ROSTER_HREF;
 }

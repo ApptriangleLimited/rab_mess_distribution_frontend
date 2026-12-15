@@ -1376,7 +1376,7 @@ def accept_tag_request(
     days = [
         day
         for day in each_date(start, end)
-        if daily_day_writable(day) and can_assign(row.member, day)
+        if daily_day_writable(day, staff) and can_assign(row.member, day)
     ]
     wrote = assign_tag_span(
         db, row.member, days, row.to_tag, staff, row.trg_tone, row.wr_code

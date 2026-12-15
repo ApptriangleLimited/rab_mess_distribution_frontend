@@ -222,7 +222,7 @@ export function MembersWorkspace({ tabs }: { tabs: ReactNode }) {
           value={filters}
           onChange={setFiltersAndResetPage}
         />
-        {loading ? (
+        {loading && users.length === 0 ? (
           <LoadingScreen />
         ) : (
           <UserTable

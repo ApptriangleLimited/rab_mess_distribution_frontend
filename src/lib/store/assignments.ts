@@ -13,6 +13,8 @@ import type { DailyAssignment, DailyTag, TrgTone, User } from "@/lib/types";
 export type TagWriteMeta = {
   trg_tone?: TrgTone;
   wr_code?: WrCode;
+  /** Admin Daily RR may paint days that are already locked for Daily. */
+  ignoreDateLock?: boolean;
 };
 
 function trgToneForWrite(
@@ -49,8 +51,9 @@ function canWriteTag(
   userId: string,
   date: string,
   tag: DailyTag | "",
+  meta?: TagWriteMeta,
 ): boolean {
-  if (!isDailyDateEditable(date)) return false;
+  if (!meta?.ignoreDateLock && !isDailyDateEditable(date)) return false;
   const user = findUser(userId);
   if (!user || !isCockpitMember(user) || !canAssignOnDate(user, date)) return false;
   return true;
@@ -95,7 +98,7 @@ export function setTag(
   updatedBy = "daily",
   meta?: TagWriteMeta,
 ): DailyAssignment | null {
-  if (!canWriteTag(userId, date, tag)) {
+  if (!canWriteTag(userId, date, tag, meta)) {
     return getAssignment(userId, date);
   }
   const existing = getAssignment(userId, date);
@@ -162,7 +165,7 @@ export function setTagBulk(
   meta?: TagWriteMeta,
 ) {
   const ts = nowISO();
-  const eligible = userIds.filter((id) => canWriteTag(id, date, tag));
+  const eligible = userIds.filter((id) => canWriteTag(id, date, tag, meta));
   if (eligible.length === 0) return 0;
   setState((prev) => {
     const next = [...prev.assignments];
@@ -212,10 +215,10 @@ export function setTagBulk(
   return eligible.length;
 }
 
-export function clearTag(userId: string, date: string) {
+export function clearTag(userId: string, date: string, meta?: TagWriteMeta) {
   const fill = findUser(userId)?.default_tag;
   if (!fill) return;
-  setTag(userId, date, fill, "daily");
+  setTag(userId, date, fill, "daily", meta);
 }
 
 /** Set or clear one user's tags across many dates in one store write. */
@@ -226,7 +229,7 @@ export function setTagRange(
   updatedBy = "daily",
   meta?: TagWriteMeta,
 ) {
-  const allowed = dates.filter((d) => canWriteTag(userId, d, tag));
+  const allowed = dates.filter((d) => canWriteTag(userId, d, tag, meta));
   if (allowed.length === 0) return 0;
   const ts = nowISO();
   const dateSet = new Set(allowed);

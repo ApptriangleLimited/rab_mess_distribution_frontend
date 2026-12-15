@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { SearchableSelect } from "@/components/shared/searchable-select";
-import { useStore } from "@/hooks/use-store";
+import { useStoreFields } from "@/hooks/use-store";
 import { useT } from "@/i18n/provider";
 import {
   rankLabelBn,
@@ -61,7 +61,12 @@ export function SettingsRankFilter({
   triggerClassName,
 }: CatalogFilterProps) {
   const t = useT();
-  const state = useStore();
+  const state = useStoreFields([
+    "ranks",
+    "rank_serials",
+    "rank_labels",
+    "rank_labels_bn",
+  ]);
   const ranks = useMemo(
     () => listRanks(),
     [state.ranks, state.rank_serials, state.rank_labels],
@@ -99,7 +104,12 @@ export function SettingsWingFilter({
   clearLabel,
 }: CatalogFilterProps) {
   const t = useT();
-  const state = useStore();
+  const state = useStoreFields([
+    "wings",
+    "wing_parent",
+    "wing_serials",
+    "wing_labels",
+  ]);
   const wings = useMemo(
     () =>
       parent

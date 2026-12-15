@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   IconArrowLeft,
   IconDownload,
@@ -41,6 +41,7 @@ export default function DailyRegisterPrintClient() {
   const t = useT();
   const apiOn = isDailyApiEnabled();
   const state = useStore();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const printRef = useRef<HTMLDivElement>(null);
   const tagPrintRef = useRef<HTMLDivElement>(null);
@@ -182,8 +183,11 @@ export default function DailyRegisterPrintClient() {
     if (q.trim()) params.set("q", q.trim());
     if (rank !== "all") params.set("rank", rank);
     if (wing !== "all") params.set("wing", wing);
-    return `/daily/tags?${params.toString()}`;
-  }, [month, dateFrom, dateTo, q, rank, wing]);
+    const board = pathname.startsWith("/admin/")
+      ? "/admin/daily-rr"
+      : "/daily/tags";
+    return `${board}?${params.toString()}`;
+  }, [pathname, month, dateFrom, dateTo, q, rank, wing]);
 
   const monthLabel = formatMonthLong(month);
   const canAct = printRows.length > 0 && dayNumbers.length > 0;

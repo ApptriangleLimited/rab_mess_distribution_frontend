@@ -17,7 +17,7 @@ import { TagChip } from "@/components/tag-requests/tag-chip";
 import { RequestTagButton } from "@/components/tag-requests/request-tag-dialog";
 import { IconTip } from "@/components/shared/icon-tip";
 import { MemberAcceptActions } from "@/components/users/member-accept-actions";
-import { useStore } from "@/hooks/use-store";
+import { useStoreFields } from "@/hooks/use-store";
 import { getCockpitTagOnDate } from "@/lib/store/tag-requests";
 import { formatMemberWing } from "@/lib/store/org-options";
 import { todayISO } from "@/lib/date";
@@ -162,7 +162,7 @@ export function UserTable({
 }) {
   const t = useT();
   const router = useRouter();
-  const state = useStore();
+  const state = useStoreFields(["assignments", "tag_requests"]);
   void state.assignments;
   void state.tag_requests;
   const today = todayISO();

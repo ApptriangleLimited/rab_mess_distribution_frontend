@@ -211,8 +211,8 @@ export function isRoleAllowed(role: Role, pathname: string) {
     consume: "/consume",
     /** Ration also uses Consume panels (ledger / bills / summary). */
     ration: ["/ration", "/consume"],
-    /** Admin = own desk + member CRUD (/cc) + ration/consume panels. */
-    admin: ["/admin", "/ration", "/consume", "/cc"],
+    /** Admin = own desk + member CRUD (/cc) + ration/consume + Daily RR names. */
+    admin: ["/admin", "/ration", "/consume", "/cc", "/daily/users"],
   };
   const allowed = map[role];
   const prefixes = Array.isArray(allowed) ? allowed : [allowed];
