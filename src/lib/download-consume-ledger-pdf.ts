@@ -55,8 +55,15 @@ export function downloadConsumeLedgerPdf({
   const doc = new jsPDF({
     orientation: "landscape",
     unit: "mm",
-    format: legal ? "legal" : "a4",
+    // Legal landscape: 14in × 8.5in. Explicit size keeps every page wide.
+    format: legal ? [215.9, 355.6] : "a4",
   });
+  if (legal) {
+    doc.viewerPreferences({
+      PickTrayByPDFSize: true,
+      PrintScaling: "None",
+    });
+  }
   const pageW = doc.internal.pageSize.getWidth();
   const monthLabel = formatMonthLong(month).toUpperCase();
   const rangeMode = Boolean(columnDates?.length);
@@ -72,7 +79,10 @@ export function downloadConsumeLedgerPdf({
   ledgers.forEach((section, wingIndex) => {
     const pageGroups = chunkBillRows(section.rows);
     pageGroups.forEach((pageRows, pageIndex) => {
-      if (wingIndex > 0 || pageIndex > 0) doc.addPage();
+      if (wingIndex > 0 || pageIndex > 0) {
+        if (legal) doc.addPage([215.9, 355.6], "landscape");
+        else doc.addPage();
+      }
       const lastPage = pageIndex === pageGroups.length - 1;
       let y = 8;
       doc.setFont("helvetica", "bold");
@@ -158,8 +168,10 @@ export function downloadConsumeLedgerPdf({
         body,
         foot: foot.length ? foot : undefined,
         styles: {
-          fontSize: legal ? 7 : 6.5,
-          cellPadding: legal ? 1 : 0.8,
+          fontSize: 6.5,
+          cellPadding: legal
+            ? { top: 0.35, right: 0.3, bottom: 0.35, left: 0.3 }
+            : 0.8,
           halign: "left",
           valign: "middle",
           lineWidth: 0.35,
@@ -167,12 +179,13 @@ export function downloadConsumeLedgerPdf({
           textColor: 0,
           overflow: "visible",
           minCellWidth: legal ? 4.4 : tagCodes.length > 12 ? 3.1 : 4.2,
+          minCellHeight: legal ? 3.55 : 0,
         },
         headStyles: {
           fillColor: [255, 255, 255],
           textColor: 0,
           fontStyle: "bold",
-          fontSize: legal ? 7 : 6.5,
+          fontSize: 6.5,
           halign: "center",
           lineColor: 0,
           lineWidth: 0.45,
@@ -181,7 +194,7 @@ export function downloadConsumeLedgerPdf({
           fillColor: [255, 255, 255],
           textColor: 0,
           fontStyle: "bold",
-          fontSize: legal ? 7 : 6.5,
+          fontSize: 6.5,
           lineColor: 0,
           lineWidth: 0.35,
         },
@@ -193,7 +206,12 @@ export function downloadConsumeLedgerPdf({
           4: { cellWidth: legal ? 42 : 36, halign: "left", overflow: "linebreak" },
         },
         theme: "grid",
-        margin: { left: 6, right: 6, bottom: showSigns ? 28 : 10 },
+        margin: {
+          left: 6,
+          right: 6,
+          // Legal preview leaves about 40mm between the table and the sign line.
+          bottom: showSigns ? (legal ? 70 : 28) : 10,
+        },
         tableWidth: "auto",
         didParseCell: (data) => {
           if (data.column.index === 1 || data.column.index === 2) {
@@ -253,6 +271,19 @@ export function downloadConsumeLedgerPdf({
         { align: "right" },
       );
       if (!showSigns) return;
+      if (legal) {
+        const finalY =
+          (doc as jsPDF & { lastAutoTable?: { finalY?: number } }).lastAutoTable
+            ?.finalY ?? 0;
+        // Keep the preview gap, and pin the lines low enough to sign.
+        const signLineY = Math.max(finalY + 28, pageH - 32);
+        drawConsumeReportSigns(doc, {
+          pinToPageEnd: false,
+          afterY: Math.min(signLineY, pageH - 28),
+          marginX: 6,
+        });
+        return;
+      }
       drawConsumeReportSigns(doc, { pinToPageEnd: true, marginX: 6 });
     });
   });
