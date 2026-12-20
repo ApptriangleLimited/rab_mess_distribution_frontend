@@ -599,10 +599,24 @@ body {
   font-size: 6.5px !important;
 }
 .consume-ledger-legal th.ledger-tag-3 {
-  font-size: 7px !important;
+  font-size: 5px !important;
+  letter-spacing: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+.consume-ledger-legal td.register-tag {
+  padding: 1px 0 !important;
 }
 .consume-ledger-legal td.register-tag.ledger-tag-3 {
-  font-size: 6.5px !important;
+  font-size: 4.5px !important;
+  letter-spacing: 0 !important;
+}
+.consume-ledger-legal.consume-ledger-page {
+  min-height: 196mm;
+}
+.consume-ledger-legal .consume-bill-signs {
+  margin-top: auto;
+  padding-top: 12mm;
 }
 .tag-bill-print .consume-bill-title-cell,
 .leave-med-bill-print .consume-bill-title-cell {

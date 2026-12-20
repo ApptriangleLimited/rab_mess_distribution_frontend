@@ -218,7 +218,7 @@ export const MonthLedgerPrint = forwardRef<HTMLDivElement, Props>(
             "consume-ledger-page",
             english &&
               (legal
-                ? "consume-ledger-en consume-ledger-legal box-border w-[340mm] max-w-[340mm] overflow-visible"
+                ? "consume-ledger-en consume-ledger-legal box-border min-h-[196mm] w-[340mm] max-w-[340mm] overflow-visible"
                 : "consume-ledger-en box-border w-[281mm] max-w-[281mm] overflow-visible"),
             pageIndex > 0 && "consume-wing-break",
             preview
@@ -287,7 +287,7 @@ export const MonthLedgerPrint = forwardRef<HTMLDivElement, Props>(
                     "overflow-hidden border border-black px-0 py-1 whitespace-nowrap",
                     code.length >= 3
                       ? legal
-                        ? "ledger-tag-3 text-[7px]"
+                        ? "ledger-tag-3 text-[5px]"
                         : "ledger-tag-3 text-[5.5px]"
                       : legal
                         ? "text-[8px]"
@@ -356,7 +356,7 @@ export const MonthLedgerPrint = forwardRef<HTMLDivElement, Props>(
                         "border border-black px-0 py-0.5 text-center font-mono font-bold leading-none",
                         cell.length >= 3
                           ? legal
-                            ? "ledger-tag-3 text-[6.5px]"
+                            ? "ledger-tag-3 text-[4.5px]"
                             : "ledger-tag-3 text-[5px]"
                           : legal
                             ? "text-[7px]"
@@ -418,7 +418,7 @@ export const MonthLedgerPrint = forwardRef<HTMLDivElement, Props>(
         </div>
 
         {lastPage || signEveryPage ? (
-        <div className="consume-bill-signs">
+        <div className={cn("consume-bill-signs", legal && "pt-[12mm]")}>
         <ConsumeSignOff
           className="mt-0 text-[8px]"
           labels={(

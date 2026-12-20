@@ -219,7 +219,7 @@ export function downloadConsumeLedgerPdf({
             data.column.index >= 5 + dayHeaders.length &&
             String(data.cell.raw ?? "").trim().length >= 3
           ) {
-            data.cell.styles.fontSize = legal ? 6.5 : 5.5;
+            data.cell.styles.fontSize = legal ? 5 : 5.5;
           }
           if (data.section !== "body" || data.column.index < 5) return;
           if (data.column.index >= 5 + dayHeaders.length) return;
@@ -233,7 +233,7 @@ export function downloadConsumeLedgerPdf({
           data.cell.styles.fontStyle = "bold";
           data.cell.styles.fontSize = legal
             ? tag.length >= 3
-              ? 6
+              ? 4.5
               : 6.5
             : tag.length >= 3
               ? 4.5

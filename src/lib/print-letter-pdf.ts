@@ -704,9 +704,25 @@ function letterSheetCss() {
     width: 340mm !important;
     max-width: 340mm !important;
   }
-  .consume-ledger-legal th.ledger-tag-3,
+  .consume-ledger-legal th.ledger-tag-3 {
+    font-size: 5px !important;
+    letter-spacing: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+  .consume-ledger-legal td.register-tag {
+    padding: 1px 0 !important;
+  }
   .consume-ledger-legal td.register-tag.ledger-tag-3 {
-    font-size: 6.5px !important;
+    font-size: 4.5px !important;
+    letter-spacing: 0 !important;
+  }
+  .consume-ledger-legal.consume-ledger-page {
+    min-height: 196mm !important;
+  }
+  .consume-ledger-legal .consume-bill-signs {
+    margin-top: auto !important;
+    padding-top: 12mm !important;
   }
   .consume-ledger-legal td.ledger-id,
   .consume-ledger-legal td.ledger-srb {

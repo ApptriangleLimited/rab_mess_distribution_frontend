@@ -37,6 +37,7 @@ import {
 } from "@/lib/reports";
 import type { UserStatus } from "@/lib/types";
 import { useT } from "@/i18n/provider";
+import { cn } from "@/lib/utils";
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -290,7 +291,14 @@ export default function ConsumeLedgerPrintClient() {
         <EmptyState title={t("common.noResults")} />
       ) : (
         <FitPagePreview>
-          <div ref={printRef} data-print-stack="true" className="flex flex-col gap-6">
+          <div
+            ref={printRef}
+            data-print-stack="true"
+            className={cn(
+              "flex flex-col gap-6",
+              legalSheet && "w-[355.6mm]",
+            )}
+          >
             {wingLedgers.map((group, index) => (
               <MonthLedgerPrint
                 key={group.id}
