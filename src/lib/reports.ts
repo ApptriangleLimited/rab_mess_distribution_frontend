@@ -314,6 +314,7 @@ function countedAssignmentsInMonth(month: string): DailyAssignment[] {
 /**
  * Person-days for the consume summary.
  * A painted tag stays painted. An empty day uses the default tag through today.
+ * Black TRG stays on the ledger and is left out of these counts.
  * Civilians and guests are left out. Nothing is written back to Daily RR.
  */
 export function projectConsumeMonth(month: string): {
@@ -351,6 +352,15 @@ export function projectConsumeMonth(month: string): {
         false,
       );
       if (!tag) continue;
+      if (
+        isTrgTag(tag) &&
+        !isTrgRationPayable(
+          { tag, trg_tone: row?.trg_tone },
+          user.force,
+        )
+      ) {
+        continue;
+      }
       tagDays[tag] = (tagDays[tag] ?? 0) + 1;
     }
     if (Object.values(tagDays).some((days) => (days ?? 0) > 0)) {
