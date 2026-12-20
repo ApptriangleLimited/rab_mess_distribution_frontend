@@ -34,6 +34,8 @@ type Args = {
   signEveryPage?: boolean;
   /** Consume print preview: page total on every page; grand total on the last. */
   totalEveryPage?: boolean;
+  /** Consume ledger PDF uses Legal landscape. Mess stays on A4. */
+  paper?: "a4" | "legal";
 };
 
 export function downloadConsumeLedgerPdf({
@@ -47,8 +49,14 @@ export function downloadConsumeLedgerPdf({
   filename,
   signEveryPage = false,
   totalEveryPage = false,
+  paper = "a4",
 }: Args) {
-  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  const legal = paper === "legal";
+  const doc = new jsPDF({
+    orientation: "landscape",
+    unit: "mm",
+    format: legal ? "legal" : "a4",
+  });
   const pageW = doc.internal.pageSize.getWidth();
   const monthLabel = formatMonthLong(month).toUpperCase();
   const rangeMode = Boolean(columnDates?.length);
@@ -150,21 +158,21 @@ export function downloadConsumeLedgerPdf({
         body,
         foot: foot.length ? foot : undefined,
         styles: {
-          fontSize: 6.5,
-          cellPadding: 0.8,
+          fontSize: legal ? 7 : 6.5,
+          cellPadding: legal ? 1 : 0.8,
           halign: "left",
           valign: "middle",
           lineWidth: 0.35,
           lineColor: 0,
           textColor: 0,
           overflow: "visible",
-          minCellWidth: tagCodes.length > 12 ? 3.1 : 4.2,
+          minCellWidth: legal ? 4.4 : tagCodes.length > 12 ? 3.1 : 4.2,
         },
         headStyles: {
           fillColor: [255, 255, 255],
           textColor: 0,
           fontStyle: "bold",
-          fontSize: 6.5,
+          fontSize: legal ? 7 : 6.5,
           halign: "center",
           lineColor: 0,
           lineWidth: 0.45,
@@ -173,16 +181,16 @@ export function downloadConsumeLedgerPdf({
           fillColor: [255, 255, 255],
           textColor: 0,
           fontStyle: "bold",
-          fontSize: 6.5,
+          fontSize: legal ? 7 : 6.5,
           lineColor: 0,
           lineWidth: 0.35,
         },
         columnStyles: {
-          0: { cellWidth: 7, halign: "center" },
-          1: { cellWidth: 16, halign: "left", fontSize: 5 },
-          2: { cellWidth: 10, halign: "left", fontSize: 5 },
-          3: { cellWidth: 12, halign: "left" },
-          4: { cellWidth: 36, halign: "left", overflow: "linebreak" },
+          0: { cellWidth: legal ? 8 : 7, halign: "center" },
+          1: { cellWidth: legal ? 24 : 16, halign: "left", fontSize: legal ? 6.5 : 5 },
+          2: { cellWidth: legal ? 13 : 10, halign: "left", fontSize: legal ? 6.5 : 5 },
+          3: { cellWidth: legal ? 13 : 12, halign: "left" },
+          4: { cellWidth: legal ? 42 : 36, halign: "left", overflow: "linebreak" },
         },
         theme: "grid",
         margin: { left: 6, right: 6, bottom: showSigns ? 28 : 10 },
@@ -190,7 +198,7 @@ export function downloadConsumeLedgerPdf({
         didParseCell: (data) => {
           if (data.column.index === 1 || data.column.index === 2) {
             data.cell.styles.halign = "left";
-            if (data.section === "body") data.cell.styles.fontSize = 5;
+            if (data.section === "body") data.cell.styles.fontSize = legal ? 6.5 : 5;
           }
           if (data.section === "body" && data.column.index === 0) {
             data.cell.styles.halign = "center";
@@ -211,7 +219,7 @@ export function downloadConsumeLedgerPdf({
             data.column.index >= 5 + dayHeaders.length &&
             String(data.cell.raw ?? "").trim().length >= 3
           ) {
-            data.cell.styles.fontSize = 5.5;
+            data.cell.styles.fontSize = legal ? 6.5 : 5.5;
           }
           if (data.section !== "body" || data.column.index < 5) return;
           if (data.column.index >= 5 + dayHeaders.length) return;
@@ -223,7 +231,13 @@ export function downloadConsumeLedgerPdf({
           data.cell.styles.fillColor = hexRgb(fill.bg);
           data.cell.styles.textColor = hexRgb(fill.fg);
           data.cell.styles.fontStyle = "bold";
-          data.cell.styles.fontSize = tag.length >= 3 ? 4.5 : 5;
+          data.cell.styles.fontSize = legal
+            ? tag.length >= 3
+              ? 6
+              : 6.5
+            : tag.length >= 3
+              ? 4.5
+              : 5;
           data.cell.styles.halign = "center";
         },
       });

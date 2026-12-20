@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { MonthLedgerPrint } from "@/components/consume/month-ledger-print";
 import { Button } from "@/components/ui/button";
 import { useReportSource } from "@/hooks/use-report-source";
+import { useSession } from "@/hooks/use-session";
 import { useStore } from "@/hooks/use-store";
 import {
   CONSUME_REPORT_LEDGER_SOURCE_TAGS,
@@ -85,7 +86,9 @@ function FitPagePreview({ children }: { children: ReactNode }) {
 export default function ConsumeLedgerPrintClient() {
   const t = useT();
   const state = useStore();
+  const { session } = useSession();
   const searchParams = useSearchParams();
+  const legalSheet = session?.role === "consume";
   const printRef = useRef<HTMLDivElement>(null);
   const [printing, setPrinting] = useState(false);
 
@@ -213,6 +216,7 @@ export default function ConsumeLedgerPrintClient() {
       filename: `consume-ledger-${month}.pdf`,
       signEveryPage: true,
       totalEveryPage: true,
+      paper: legalSheet ? "legal" : "a4",
     });
   }
 
@@ -224,6 +228,7 @@ export default function ConsumeLedgerPrintClient() {
       await printLetterElement(el, `consume-ledger-${month}.pdf`, "landscape", {
         skipInlineStyles: true,
         preserveColors: true,
+        paper: legalSheet ? "legal" : "a4",
       });
     } finally {
       setPrinting(false);
@@ -301,6 +306,7 @@ export default function ConsumeLedgerPrintClient() {
                 showSrbNo
                 signEveryPage
                 totalEveryPage
+                paper={legalSheet ? "legal" : "a4"}
               />
             ))}
           </div>

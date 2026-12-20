@@ -594,6 +594,16 @@ body {
 .consume-ledger-en td.register-tag.ledger-tag-3 {
   font-size: 5px !important;
 }
+.consume-ledger-legal td.ledger-id,
+.consume-ledger-legal td.ledger-srb {
+  font-size: 6.5px !important;
+}
+.consume-ledger-legal th.ledger-tag-3 {
+  font-size: 7px !important;
+}
+.consume-ledger-legal td.register-tag.ledger-tag-3 {
+  font-size: 6.5px !important;
+}
 .tag-bill-print .consume-bill-title-cell,
 .leave-med-bill-print .consume-bill-title-cell {
   border: none !important;

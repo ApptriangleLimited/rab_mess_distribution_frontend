@@ -169,6 +169,7 @@ export default function ConsumeLedgerClient() {
       filename: `consume-ledger-${month}.pdf`,
       signEveryPage: true,
       totalEveryPage: true,
+      paper: session?.role === "consume" ? "legal" : "a4",
     });
   }
 

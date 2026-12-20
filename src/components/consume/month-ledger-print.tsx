@@ -36,6 +36,8 @@ type Props = {
   signEveryPage?: boolean;
   /** Add a page total row under every page; the last page also keeps the grand total. */
   totalEveryPage?: boolean;
+  /** Consume ledger print uses Legal landscape so tag columns stay open. */
+  paper?: "a4" | "legal";
 };
 
 /** Landscape Forces Mess consume ledger — matches BN register print. */
@@ -55,6 +57,7 @@ export const MonthLedgerPrint = forwardRef<HTMLDivElement, Props>(
       pageBreak = false,
       signEveryPage = false,
       totalEveryPage = false,
+      paper = "a4",
     },
     ref,
   ) {
@@ -136,28 +139,35 @@ export const MonthLedgerPrint = forwardRef<HTMLDivElement, Props>(
     };
 
     /** Inside the preview padding and the 8mm print margin, so the last column stays on the sheet. */
-    const pageMm = english ? 270 : 291;
+    const legal = english && paper === "legal";
+    const pageMm = legal ? 328 : english ? 270 : 291;
     const manyTags = tagCodes.length > 12;
     const tagColMm = (code: string) =>
       english
         ? code.length >= 3
-          ? manyTags
-            ? 5.2
-            : 6.5
-          : manyTags
-            ? 4.2
-            : 5.2
+          ? legal
+            ? 6.4
+            : manyTags
+              ? 5.2
+              : 6.5
+          : legal
+            ? 5.4
+            : manyTags
+              ? 4.2
+              : 5.2
         : 7;
     const tagColsMm = tagCodes.reduce((s, code) => s + tagColMm(code), 0);
-    const totalColMm = english ? (manyTags ? 7 : 8) : 10;
+    const totalColMm = english ? (legal ? 8 : manyTags ? 7 : 8) : 10;
     const fixedWithoutName = showSrbNo
       ? english
-        ? 6 + 16 + 10 + 11
+        ? legal
+          ? 7 + 24 + 13 + 12
+          : 6 + 16 + 10 + 11
         : 7 + 16 + 16 + 14
       : english
         ? 6 + 16 + 11
         : 7 + 22 + 16;
-    const minDayMm = manyTags ? 2.8 : 3.4;
+    const minDayMm = legal ? 3.8 : manyTags ? 2.8 : 3.4;
     const maxNameMm = Math.max(
       12,
       pageMm -
@@ -174,7 +184,9 @@ export const MonthLedgerPrint = forwardRef<HTMLDivElement, Props>(
     const nameMm = Math.min(maxNameMm, Math.max(12, longestName * 1.45 + 2));
     const identityMm = showSrbNo
       ? english
-        ? [6, 16, 10, 11, nameMm]
+        ? legal
+          ? [7, 24, 13, 12, nameMm]
+          : [6, 16, 10, 11, nameMm]
         : [7, 16, 16, 14, nameMm]
       : english
         ? [6, 16, 11, nameMm]
@@ -183,7 +195,7 @@ export const MonthLedgerPrint = forwardRef<HTMLDivElement, Props>(
     const reservedMm =
       identityMm.reduce((s, n) => s + n, 0) + tagColsMm + totalColMm;
     const dayColMm = Math.max(
-      manyTags ? 2.6 : 3.5,
+      legal ? 3.6 : manyTags ? 2.6 : 3.5,
       (pageMm - reservedMm) / Math.max(columns.length, 1),
     );
 
@@ -205,7 +217,9 @@ export const MonthLedgerPrint = forwardRef<HTMLDivElement, Props>(
           className={cn(
             "consume-ledger-page",
             english &&
-              "consume-ledger-en box-border w-[281mm] max-w-[281mm] overflow-visible",
+              (legal
+                ? "consume-ledger-en consume-ledger-legal box-border w-[340mm] max-w-[340mm] overflow-visible"
+                : "consume-ledger-en box-border w-[281mm] max-w-[281mm] overflow-visible"),
             pageIndex > 0 && "consume-wing-break",
             preview
               ? "mx-auto rounded-xl border border-neutral-200 bg-white p-3 shadow-sm [print-color-adjust:exact] dark:border-neutral-700"
@@ -271,7 +285,13 @@ export const MonthLedgerPrint = forwardRef<HTMLDivElement, Props>(
                   key={code}
                   className={cn(
                     "overflow-hidden border border-black px-0 py-1 whitespace-nowrap",
-                    code.length >= 3 ? "ledger-tag-3 text-[5.5px]" : "text-[7px]",
+                    code.length >= 3
+                      ? legal
+                        ? "ledger-tag-3 text-[7px]"
+                        : "ledger-tag-3 text-[5.5px]"
+                      : legal
+                        ? "text-[8px]"
+                        : "text-[7px]",
                   )}
                 >
                   {consumeTagHeader(code)}
@@ -288,11 +308,21 @@ export const MonthLedgerPrint = forwardRef<HTMLDivElement, Props>(
                 <td className="consume-sl border border-black px-0.5 py-0.5 text-center tabular-nums">
                   {serLabel(serialOffset + i + 1)}
                 </td>
-                <td className="ledger-id overflow-hidden border border-black px-0.5 py-0.5 font-mono text-[5.5px] leading-none whitespace-nowrap">
+                <td
+                  className={cn(
+                    "ledger-id overflow-hidden border border-black px-0.5 py-0.5 font-mono leading-none whitespace-nowrap",
+                    legal ? "text-[6.5px]" : "text-[5.5px]",
+                  )}
+                >
                   {row.user.personal_id || "—"}
                 </td>
                 {showSrbNo ? (
-                  <td className="ledger-srb overflow-hidden border border-black px-0.5 py-0.5 font-mono text-[5.5px] leading-none whitespace-nowrap">
+                  <td
+                    className={cn(
+                      "ledger-srb overflow-hidden border border-black px-0.5 py-0.5 font-mono leading-none whitespace-nowrap",
+                      legal ? "text-[6.5px]" : "text-[5.5px]",
+                    )}
+                  >
                     {row.user.rab_id || "—"}
                   </td>
                 ) : null}
@@ -325,8 +355,12 @@ export const MonthLedgerPrint = forwardRef<HTMLDivElement, Props>(
                         tagPrintClass(cell, tone),
                         "border border-black px-0 py-0.5 text-center font-mono font-bold leading-none",
                         cell.length >= 3
-                          ? "ledger-tag-3 text-[5px]"
-                          : "text-[6px]",
+                          ? legal
+                            ? "ledger-tag-3 text-[6.5px]"
+                            : "ledger-tag-3 text-[5px]"
+                          : legal
+                            ? "text-[7px]"
+                            : "text-[6px]",
                       )}
                       style={{ backgroundColor: fill.bg, color: fill.fg }}
                     >

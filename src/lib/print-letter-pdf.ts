@@ -7,6 +7,8 @@ export type PrintLetterOptions = {
   preserveColors?: boolean;
   /** Skip computed-style copy (large registers hang Chrome before print). */
   skipInlineStyles?: boolean;
+  /** Consume ledger uses Legal so the tag columns stay readable. */
+  paper?: "a4" | "legal";
 };
 
 const TABLE_TAGS = new Set([
@@ -182,7 +184,13 @@ function expandForPrintPage(
   });
 }
 
-function pageCssSize(orientation: "portrait" | "landscape") {
+function pageCssSize(
+  orientation: "portrait" | "landscape",
+  paper: "a4" | "legal" = "a4",
+) {
+  if (paper === "legal" && orientation === "landscape") {
+    return { w: "355.6mm", h: "215.9mm", page: "legal landscape" };
+  }
   return orientation === "landscape"
     ? { w: "297mm", h: "210mm", page: "A4 landscape" }
     : { w: "210mm", h: "297mm", page: "A4 portrait" };
@@ -692,6 +700,18 @@ function letterSheetCss() {
     font-weight: 500 !important;
     line-height: 1 !important;
   }
+  .consume-ledger-legal {
+    width: 340mm !important;
+    max-width: 340mm !important;
+  }
+  .consume-ledger-legal th.ledger-tag-3,
+  .consume-ledger-legal td.register-tag.ledger-tag-3 {
+    font-size: 6.5px !important;
+  }
+  .consume-ledger-legal td.ledger-id,
+  .consume-ledger-legal td.ledger-srb {
+    font-size: 6.5px !important;
+  }
   .consume-ledger-page {
     display: flex !important;
     flex-direction: column !important;
@@ -1148,8 +1168,9 @@ function copyDocumentStyles(fromDoc: Document, toDoc: Document) {
 function lockPrintOrientation(
   doc: Document,
   orientation: "portrait" | "landscape",
+  paper: "a4" | "legal" = "a4",
 ) {
-  const { page } = pageCssSize(orientation);
+  const { page } = pageCssSize(orientation, paper);
   const style = doc.createElement("style");
   style.setAttribute("data-print-orientation", orientation);
   style.textContent = `
@@ -1343,8 +1364,9 @@ function buildPrintHtml(
   orientation: "portrait" | "landscape",
   preserveColors: boolean,
   skipInlineStyles: boolean,
+  paper: "a4" | "legal" = "a4",
 ) {
-  const { w, h, page } = pageCssSize(orientation);
+  const { w, h, page } = pageCssSize(orientation, paper);
   const allowFlow = preserveColors || skipInlineStyles;
   return `<!DOCTYPE html><html><head><meta charset="utf-8"/>
 <meta name="color-scheme" content="light"/>
@@ -1782,13 +1804,14 @@ export async function printLetterElement(
 
   const preserveColors = options.preserveColors !== false;
   const skipInlineStyles = shouldSkipInlineStyles(el, options);
+  const paper = options.paper ?? "a4";
   const prevMax = el.style.maxHeight;
   const prevOverflow = el.style.overflow;
   el.style.maxHeight = "none";
   el.style.overflow = "visible";
 
-  const { w, h } = pageCssSize(orientation);
-  const html = buildPrintHtml(orientation, preserveColors, skipInlineStyles);
+  const { w, h } = pageCssSize(orientation, paper);
+  const html = buildPrintHtml(orientation, preserveColors, skipInlineStyles, paper);
   const clone = prepareClone(el, orientation, preserveColors, skipInlineStyles);
 
   // Do not use noopener — Chrome then returns null and leaves an empty about:blank.
@@ -1804,7 +1827,7 @@ export async function printLetterElement(
       printWin.document.write(html);
       printWin.document.close();
       if (preserveColors) copyDocumentStyles(document, printWin.document);
-      lockPrintOrientation(printWin.document, orientation);
+      lockPrintOrientation(printWin.document, orientation, paper);
       printWin.document.body.appendChild(
         printWin.document.importNode(clone, true),
       );
@@ -1844,7 +1867,7 @@ export async function printLetterElement(
     doc.write(html);
     doc.close();
     if (preserveColors) copyDocumentStyles(document, doc);
-    lockPrintOrientation(doc, orientation);
+    lockPrintOrientation(doc, orientation, paper);
     doc.body.appendChild(doc.importNode(clone, true));
     await waitForPrintAssets(win);
     fitPritibhojOnOnePortraitPage(doc);
