@@ -379,9 +379,25 @@ function consumeLedgerMembers(
     buildMonthLedger(month, CONSUME_REPORT_LEDGER_SOURCE_TAGS, { carry: true }),
     CONSUME_REPORT_LEDGER_TAGS,
   );
-  return ledger.rows.filter((row) =>
-    memberMatchesTypeFilter(row.user.member_type, memberType),
+  // Wing food lists are consume reports: show red payable TRG only.
+  const redTrg = new Map(
+    projectConsumeMonth(month).map((row) => [row.user.id, row.tagDays.TRG ?? 0]),
   );
+  return ledger.rows
+    .filter((row) => memberMatchesTypeFilter(row.user.member_type, memberType))
+    .map((row) => {
+      const ledgerTrg = row.tagCounts.TRG ?? 0;
+      const payableTrg = redTrg.get(row.user.id) ?? 0;
+      if (ledgerTrg === payableTrg) return row;
+      const tagCounts = { ...row.tagCounts };
+      if (payableTrg) tagCounts.TRG = payableTrg;
+      else delete tagCounts.TRG;
+      return {
+        ...row,
+        tagCounts,
+        totalDays: row.totalDays - ledgerTrg + payableTrg,
+      };
+    });
 }
 
 function groupedConsume(
