@@ -12,9 +12,9 @@ import {
 } from "@/lib/consume-filters";
 import { countedDaysInMonth, formatMonthDash, formatMonthLong } from "@/lib/date";
 import {
-  buildConsumeMonth,
   buildMonthLedger,
   presentConsumeLedger,
+  projectConsumeMonth,
 } from "@/lib/reports";
 import {
   chunkBillRows,
@@ -80,8 +80,6 @@ export type OfficialConsumePack = {
   summary: OfficialConsumeReport;
 };
 
-const EMPTY_TEMPLATE_PAGES = 8;
-
 const BN_DIGITS = ["০", "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯"];
 
 export function toBnDigits(value: number | string) {
@@ -122,22 +120,99 @@ export function officialWrDays(tagDays: Partial<Record<DailyTag, number>>) {
   return tagDays.WR ?? 0;
 }
 
-/** Visible monthly-consume columns from Daily RR / consume ledger. */
+function daysOf(tag: DailyTag) {
+  return (tagDays: Partial<Record<DailyTag, number>>) => tagDays[tag] ?? 0;
+}
+
+export type OfficialDayColumn = {
+  key: string;
+  label: string;
+  days: (tagDays: Partial<Record<DailyTag, number>>) => number;
+};
+
+/** Every register tag the monthly sheet shows. FR includes MFR once. ML stays its own column. */
+export const MONTHLY_CONSUME_COLUMNS: OfficialDayColumn[] = [
+  { key: "MS", label: "MS", days: officialMsDays },
+  { key: "FR", label: "FR", days: officialFrDays },
+  { key: "CL", label: "CL", days: daysOf("CL") },
+  { key: "PL", label: "PL", days: daysOf("PL") },
+  { key: "JL", label: "JL", days: daysOf("JL") },
+  { key: "CD", label: "CD", days: daysOf("CD") },
+  { key: "TRG", label: "TRG", days: daysOf("TRG") },
+  { key: "WIT", label: "WT", days: officialWitDays },
+  { key: "MED", label: "MED", days: officialMedDays },
+  { key: "BGH", label: "BGH", days: officialBghDays },
+  { key: "LNK", label: "LNK", days: officialLnkDays },
+  { key: "RL", label: "RL", days: daysOf("RL") },
+  { key: "ML", label: "ML", days: daysOf("ML") },
+  { key: "MOL", label: "MOL", days: daysOf("MOL") },
+  { key: "CMH", label: "CMH", days: daysOf("CMH") },
+  { key: "RBH", label: "RBH", days: daysOf("RBH") },
+  { key: "AWL", label: "AWL", days: daysOf("AWL") },
+  { key: "OSL", label: "OSL", days: daysOf("OSL") },
+  { key: "PE", label: "PE", days: daysOf("PE") },
+  { key: "WR", label: "WR", days: officialWrDays },
+];
+
+export const LEAVE_CONSUME_COLUMNS: OfficialDayColumn[] = [
+  { key: "CL", label: "CL", days: daysOf("CL") },
+  { key: "PL", label: "PL", days: daysOf("PL") },
+  { key: "JL", label: "JL", days: daysOf("JL") },
+  { key: "TRG", label: "TRG", days: daysOf("TRG") },
+  { key: "WIT", label: "WT", days: officialWitDays },
+  { key: "MED", label: "MED", days: officialMedDays },
+  { key: "BGH", label: "BGH", days: officialBghDays },
+  { key: "LNK", label: "LNK", days: officialLnkDays },
+  { key: "RL", label: "RL", days: daysOf("RL") },
+  { key: "ML", label: "ML", days: daysOf("ML") },
+  { key: "MOL", label: "MOL", days: daysOf("MOL") },
+];
+
+const MONTHLY_COUNTED_TAGS = new Set<string>([
+  "MS",
+  "FR",
+  "MFR",
+  "CL",
+  "PL",
+  "JL",
+  "CD",
+  "TRG",
+  "WIT",
+  "MED",
+  "BGH",
+  "LNK",
+  "WR",
+  "RL",
+  "ML",
+  "MOL",
+  "CMH",
+  "RBH",
+  "AWL",
+  "OSL",
+  "PE",
+]);
+
+/** A register code that has no column of its own. */
+export function officialOtherDays(tagDays: Partial<Record<DailyTag, number>>) {
+  let total = 0;
+  for (const [tag, days] of Object.entries(tagDays)) {
+    if (!days || MONTHLY_COUNTED_TAGS.has(tag)) continue;
+    total += days;
+  }
+  return total;
+}
+
+/** Sum of the columns printed on the monthly consume sheet. */
 export function officialConsumeTotal(tagDays: Partial<Record<DailyTag, number>>) {
   return (
-    officialMsDays(tagDays) +
-    officialFrDays(tagDays) +
-    (tagDays.CL ?? 0) +
-    (tagDays.PL ?? 0) +
-    (tagDays.JL ?? 0) +
-    (tagDays.CD ?? 0) +
-    (tagDays.TRG ?? 0) +
-    officialWitDays(tagDays) +
-    officialMedDays(tagDays) +
-    officialBghDays(tagDays) +
-    officialLnkDays(tagDays) +
-    officialWrDays(tagDays)
+    MONTHLY_CONSUME_COLUMNS.reduce((sum, column) => sum + column.days(tagDays), 0) +
+    officialOtherDays(tagDays)
   );
+}
+
+/** Sum of the columns printed on the leave sheet. */
+export function officialLeaveTotal(tagDays: Partial<Record<DailyTag, number>>) {
+  return LEAVE_CONSUME_COLUMNS.reduce((sum, column) => sum + column.days(tagDays), 0);
 }
 
 /** @deprecated Use officialWitDays — kept for older leave sheets. */
@@ -238,25 +313,61 @@ function norm(value: string) {
 
 const ATTACHED_TYPES = new Set<MemberType>(["attached", "guest"]);
 
-export function officialRowId(user: User): string {
-  if (user.member_type === "new") return "new";
-  if (ATTACHED_TYPES.has(user.member_type) || ATTACHED_WINGS.has(norm(user.wing))) {
-    return "attached";
+const WING_LABEL = new Map(WING_DEFS.map((def) => [def.id, def.label]));
+
+/**
+ * One wing for one person.
+ * New members stay in their real wing unless the member-type filter is New.
+ * Attached members stay on the Attached row.
+ * A branch outside the official list keeps its own name.
+ */
+function wingIdentity(
+  user: User,
+  separateNewMembers: boolean,
+): { id: string; label: string } {
+  if (separateNewMembers && user.member_type === "new") {
+    return { id: "new", label: WING_LABEL.get("new") ?? "New members" };
   }
-  return WING_LOOKUP.get(norm(user.wing)) ?? "admin";
+  const key = norm(user.wing);
+  if (ATTACHED_TYPES.has(user.member_type) || ATTACHED_WINGS.has(key)) {
+    return { id: "attached", label: WING_LABEL.get("attached") ?? "Attached members" };
+  }
+  const known = WING_LOOKUP.get(key);
+  if (known) {
+    return { id: known, label: WING_LABEL.get(known) ?? user.wing };
+  }
+  const name = user.wing.trim() || "Unassigned";
+  return { id: `other:${norm(name) || "unassigned"}`, label: name };
 }
 
-function emptyBucket() {
-  return { userIds: new Set<string>(), tagDays: {} as Partial<Record<DailyTag, number>> };
+export function officialRowId(user: User): string {
+  return wingIdentity(user, false).id;
 }
 
-function consumeMonthRows(
+type CountedPerson = {
+  user: User;
+  tagDays: Partial<Record<DailyTag, number>>;
+};
+
+type ConsumeCountScope = "all" | "fr" | "cd" | "leave";
+
+function countedPeople(
   month: string,
-  memberType: ConsumeMemberTypeFilter = "all",
-) {
-  return buildConsumeMonth(month).rows.filter((row) =>
+  memberType: ConsumeMemberTypeFilter,
+): CountedPerson[] {
+  return projectConsumeMonth(month).filter((row) =>
     memberMatchesTypeFilter(row.user.member_type, memberType),
   );
+}
+
+function scopeDays(
+  tagDays: Partial<Record<DailyTag, number>>,
+  scope: ConsumeCountScope,
+) {
+  if (scope === "fr") return officialFrDays(tagDays);
+  if (scope === "cd") return tagDays.CD ?? 0;
+  if (scope === "leave") return officialLeaveTotal(tagDays);
+  return officialConsumeTotal(tagDays);
 }
 
 /** Same members and order as the consume ledger print (30 per page). */
@@ -273,37 +384,40 @@ function consumeLedgerMembers(
   );
 }
 
-function bucketsFromMonth(
+function groupedConsume(
   month: string,
-  memberType: ConsumeMemberTypeFilter = "all",
+  memberType: ConsumeMemberTypeFilter,
+  scope: ConsumeCountScope,
 ) {
-  const rows = consumeMonthRows(month, memberType);
-  const buckets = new Map(WING_DEFS.map((d) => [d.id, emptyBucket()]));
-  for (const row of rows) {
-    const id = officialRowId(row.user);
-    const cur = buckets.get(id) ?? emptyBucket();
-    cur.userIds.add(row.user.id);
-    addTagDays(cur.tagDays, row.tagDays);
-    buckets.set(id, cur);
+  const separateNewMembers = memberType === "new";
+  const buckets = new Map<string, { label: string; people: CountedPerson[] }>();
+  for (const person of countedPeople(month, memberType)) {
+    if (scopeDays(person.tagDays, scope) <= 0) continue;
+    const wing = wingIdentity(person.user, separateNewMembers);
+    const bucket = buckets.get(wing.id) ?? { label: wing.label, people: [] };
+    bucket.people.push(person);
+    buckets.set(wing.id, bucket);
   }
-  return buckets;
-}
-
-function rowFromBucket(
-  def: { id: string; label: string },
-  sl: number,
-  bucket: ReturnType<typeof emptyBucket>,
-  pageNo = "",
-): OfficialConsumeRow {
-  return {
-    id: def.id,
-    sl,
-    label: def.label,
-    pageNo,
-    manpower: bucket.userIds.size,
-    tagDays: bucket.tagDays,
-    totalDays: totalOf(bucket.tagDays),
-  };
+  const extraIds = [...buckets.keys()]
+    .filter((id) => !WING_LABEL.has(id))
+    .sort((a, b) =>
+      (buckets.get(a)?.label ?? "").localeCompare(buckets.get(b)?.label ?? ""),
+    );
+  const ids = [
+    ...WING_DEFS.map((def) => def.id).filter((id) => buckets.has(id)),
+    ...extraIds,
+  ];
+  return ids.flatMap((id) => {
+    const bucket = buckets.get(id);
+    if (!bucket?.people.length) return [];
+    return [
+      {
+        id,
+        label: WING_LABEL.get(id) ?? bucket.label,
+        people: bucket.people,
+      },
+    ];
+  });
 }
 
 function totalsRow(rows: OfficialConsumeRow[], label = "Total"): OfficialConsumeRow {
@@ -341,42 +455,34 @@ export function parseOfficialSheet(
 }
 
 export function officialSheetOrientation(
-  _sheet?: ConsumeOfficialSheet,
+  sheet?: ConsumeOfficialSheet,
 ): "portrait" | "landscape" {
-  return "portrait";
+  if (sheet === "fr" || sheet === "cd") return "portrait";
+  return "landscape";
 }
 
-/**
- * Wing bucket for consume bills.
- * New members stay in their real wing unless the member-type filter is New.
- */
-function billWingId(user: User, separateNewMembers: boolean): string {
-  if (separateNewMembers && user.member_type === "new") return "new";
-  if (user.member_type === "new") {
-    const key = norm(user.wing);
-    if (ATTACHED_WINGS.has(key)) return "attached";
-    return WING_LOOKUP.get(key) ?? "admin";
-  }
-  return officialRowId(user);
-}
-
-/** Same wing order as the consume summary: one group per official wing that has rows. */
+/** Same wing order as the consume summary: one group per wing that has rows. */
 export function groupRowsByOfficialWing<T extends { user: User }>(
   rows: T[],
   opts?: { separateNewMembers?: boolean },
 ) {
   const separateNewMembers = opts?.separateNewMembers ?? false;
-  const buckets = new Map<string, T[]>();
+  const buckets = new Map<string, { label: string; rows: T[] }>();
   for (const row of rows) {
-    const id = billWingId(row.user, separateNewMembers);
-    const list = buckets.get(id) ?? [];
-    list.push(row);
-    buckets.set(id, list);
+    const wing = wingIdentity(row.user, separateNewMembers);
+    const bucket = buckets.get(wing.id) ?? { label: wing.label, rows: [] };
+    bucket.rows.push(row);
+    buckets.set(wing.id, bucket);
   }
-  return WING_DEFS.flatMap((def) => {
-    const list = buckets.get(def.id);
-    if (!list?.length) return [];
-    return [{ id: def.id, label: def.label, rows: list }];
+  const extraIds = [...buckets.keys()]
+    .filter((id) => !WING_LABEL.has(id))
+    .sort((a, b) =>
+      (buckets.get(a)?.label ?? "").localeCompare(buckets.get(b)?.label ?? ""),
+    );
+  return [...WING_DEFS.map((def) => def.id), ...extraIds].flatMap((id) => {
+    const bucket = buckets.get(id);
+    if (!bucket?.rows.length) return [];
+    return [{ id, label: WING_LABEL.get(id) ?? bucket.label, rows: bucket.rows }];
   });
 }
 
@@ -384,17 +490,10 @@ function membersByWing(
   month: string,
   memberType: ConsumeMemberTypeFilter = "all",
 ) {
-  const rows = consumeLedgerMembers(month, memberType);
-  const byWing = new Map<string, typeof rows>();
-  for (const def of WING_DEFS) byWing.set(def.id, []);
-  for (const row of rows) {
-    const id = officialRowId(row.user);
-    const list = byWing.get(id) ?? [];
-    list.push(row);
-    byWing.set(id, list);
-  }
-  for (const list of byWing.values()) {
-    list.sort((a, b) => compareUsers(a.user, b.user));
+  const byWing = new Map<string, CountedPerson[]>();
+  for (const group of groupedConsume(month, memberType, "all")) {
+    const people = [...group.people].sort((a, b) => compareUsers(a.user, b.user));
+    byWing.set(group.id, people);
   }
   return byWing;
 }
@@ -425,17 +524,21 @@ function monthLabelEn(month: string) {
 export function buildOfficialWingConsume(
   month: string,
   memberType: ConsumeMemberTypeFilter = "all",
+  scope: ConsumeCountScope = "all",
 ): OfficialConsumeReport {
-  const buckets = bucketsFromMonth(month, memberType);
-  const byWing = membersByWing(month, memberType);
-  const rows = WING_DEFS.map((def, i) =>
-    rowFromBucket(
-      def,
-      i + 1,
-      buckets.get(def.id) ?? emptyBucket(),
-      pageRangeEn(registerPages(byWing.get(def.id)?.length ?? 0)),
-    ),
-  );
+  const rows = groupedConsume(month, memberType, scope).map((group, index) => {
+    const tagDays: Partial<Record<DailyTag, number>> = {};
+    for (const person of group.people) addTagDays(tagDays, person.tagDays);
+    return {
+      id: group.id,
+      sl: index + 1,
+      label: group.label,
+      pageNo: pageRangeEn(registerPages(group.people.length)),
+      manpower: group.people.length,
+      tagDays,
+      totalDays: scopeDays(tagDays, scope),
+    };
+  });
   return {
     month,
     monthLabelBn: officialMonthLabelBn(month),
@@ -452,16 +555,18 @@ export function buildOfficialCampConsume(
   const wings = buildOfficialWingConsume(month, memberType);
   const hq = wings.rows.filter((r) => r.id === "admin");
   const ashkona = wings.rows.filter((r) => r.id !== "admin");
-  const rows: OfficialConsumeRow[] = [
-    { ...totalsRow(hq, "SRB HQ Camp"), id: "hq", sl: 1, pageNo: "" },
-    { ...totalsRow(ashkona, "Ashkona Camp"), id: "ashkona", sl: 2, pageNo: "" },
-  ];
+  const rows = [
+    { ...totalsRow(hq, "SRB HQ Camp"), id: "hq" },
+    { ...totalsRow(ashkona, "Ashkona Camp"), id: "ashkona" },
+  ]
+    .filter((row) => row.manpower > 0 || row.totalDays > 0)
+    .map((row, index) => ({ ...row, sl: index + 1, pageNo: "" }));
   return {
     month,
     monthLabelBn: officialMonthLabelBn(month),
     title: `Monthly consume summary — ${monthLabelEn(month)}`,
     rows,
-    totals: { ...totalsRow(rows), sl: 3, pageNo: "" },
+    totals: { ...totalsRow(rows), sl: rows.length + 1, pageNo: "" },
   };
 }
 
@@ -469,7 +574,7 @@ export function buildOfficialFrBill(
   month: string,
   memberType: ConsumeMemberTypeFilter = "all",
 ): OfficialConsumeReport {
-  const wings = buildOfficialWingConsume(month, memberType);
+  const wings = buildOfficialWingConsume(month, memberType, "fr");
   return {
     ...wings,
     title: `All WING FR BILL SUMMARY - ${formatMonthLong(month)}`,
@@ -480,7 +585,7 @@ export function buildOfficialCdBill(
   month: string,
   memberType: ConsumeMemberTypeFilter = "all",
 ): OfficialConsumeReport {
-  const wings = buildOfficialWingConsume(month, memberType);
+  const wings = buildOfficialWingConsume(month, memberType, "cd");
   return {
     ...wings,
     title: `All WING CD BILL SUMMARY - ${formatMonthLong(month)}`,
@@ -491,10 +596,10 @@ export function buildOfficialLeaveBill(
   month: string,
   memberType: ConsumeMemberTypeFilter = "all",
 ): OfficialConsumeReport {
-  const wings = buildOfficialWingConsume(month, memberType);
+  const wings = buildOfficialWingConsume(month, memberType, "leave");
   return {
     ...wings,
-    title: `All WING CL, PL, JL, Training, WT, MED, BGH and LNK BILL SUMMARY - ${formatMonthLong(month)}`,
+    title: `All WING CL, PL, JL, TRG, WT, MED, BGH, LNK, RL, ML and MOL BILL SUMMARY - ${formatMonthLong(month)}`,
   };
 }
 
@@ -507,19 +612,6 @@ export function buildOfficialConsumeSheet(
   if (sheet === "cd") return buildOfficialCdBill(month, memberType);
   if (sheet === "leave") return buildOfficialLeaveBill(month, memberType);
   return buildOfficialWingConsume(month, memberType);
-}
-
-export function officialLeaveTotal(tagDays: Partial<Record<DailyTag, number>>) {
-  return (
-    (tagDays.CL ?? 0) +
-    (tagDays.PL ?? 0) +
-    (tagDays.JL ?? 0) +
-    (tagDays.TRG ?? 0) +
-    officialWitDays(tagDays) +
-    officialMedDays(tagDays) +
-    officialBghDays(tagDays) +
-    officialLnkDays(tagDays)
-  );
 }
 
 function pageLabel(n: number, english = false) {
@@ -595,18 +687,7 @@ function wingPageRows(
 ): OfficialConsumeRow[] {
   const english = extras?.english ?? false;
   const monthDays = extras?.monthDays;
-  if (!members.length) {
-    return Array.from({ length: EMPTY_TEMPLATE_PAGES }, (_, i) => ({
-      id: `${wingId}-p${i + 1}`,
-      sl: i + 1,
-      label: pageLabel(i + 1, english),
-      pageNo: "",
-      manpower: 0,
-      days: monthDays,
-      tagDays: {},
-      totalDays: 0,
-    }));
-  }
+  if (!members.length) return [];
   return chunkBillRows(members).map((chunk, i) => {
     const tagDays: Partial<Record<DailyTag, number>> = {};
     for (const member of chunk) addTagDays(tagDays, memberTagDays(member));
@@ -653,10 +734,6 @@ function oneTablePages(
 }
 
 
-function hasOfficialData(row: OfficialConsumeRow) {
-  return row.manpower > 0 || row.totalDays > 0;
-}
-
 export function buildOfficialConsumePack(
   month: string,
   sheet: ConsumeOfficialSheet,
@@ -665,8 +742,6 @@ export function buildOfficialConsumePack(
   const monthLabelBn = officialMonthLabelBn(month);
   const monthLabel = monthLabelEn(month);
   const org = orgLine();
-  const wings = buildOfficialWingConsume(month, memberType);
-  const byWing = membersByWing(month, memberType);
 
   if (sheet === "fr" || sheet === "cd") {
     const tagLabel = sheet === "fr" ? "Total FR" : "Total CD";
@@ -675,24 +750,20 @@ export function buildOfficialConsumePack(
       sheet === "fr"
         ? buildOfficialFrBill(month, memberType)
         : buildOfficialCdBill(month, memberType);
-    const perWing = WING_DEFS.flatMap((def) => {
-      const row = wings.rows.find((r) => r.id === def.id) ?? rowFromBucket(def, 1, emptyBucket());
-      if (memberType !== "all" && !hasOfficialData(row)) return [];
-      return [
-        consumeTable(
-          `${word} bill — ${def.label} — ${monthLabel}`,
-          [org],
-          [{ ...row, sl: 1 }],
-          {
-            kind: "tag",
-            showPageNo: true,
-            remarks: true,
-            tagLabel,
-            totals: { ...row, id: "total", sl: 0, label: "Total", pageNo: "" },
-          },
-        ),
-      ];
-    });
+    const perWing = summary.rows.map((row) =>
+      consumeTable(
+        `${word} bill — ${row.label} — ${monthLabel}`,
+        [org],
+        [{ ...row, sl: 1 }],
+        {
+          kind: "tag",
+          showPageNo: true,
+          remarks: true,
+          tagLabel,
+          totals: { ...row, id: "total", sl: 0, label: "Total", pageNo: "" },
+        },
+      ),
+    );
     return {
       month,
       monthLabelBn,
@@ -718,24 +789,20 @@ export function buildOfficialConsumePack(
 
   if (sheet === "leave") {
     const summary = buildOfficialLeaveBill(month, memberType);
-    const perWing = WING_DEFS.flatMap((def) => {
-      const row = wings.rows.find((r) => r.id === def.id) ?? rowFromBucket(def, 1, emptyBucket());
-      if (memberType !== "all" && !hasOfficialData(row)) return [];
-      return [
-        consumeTable(
-          `CL, PL, JL, Training, WT, MED, BGH and LNK bill — ${def.label} — ${monthLabel}`,
-          [org],
-          [{ ...row, sl: 1 }],
-          {
-            kind: "leave",
-            showPageNo: true,
-            showManpower: true,
-            remarks: true,
-            totals: { ...row, id: "total", sl: 0, label: "Total", pageNo: "" },
-          },
-        ),
-      ];
-    });
+    const perWing = summary.rows.map((row) =>
+      consumeTable(
+        `Leave bill — ${row.label} — ${monthLabel}`,
+        [org],
+        [{ ...row, sl: 1 }],
+        {
+          kind: "leave",
+          showPageNo: true,
+          showManpower: true,
+          remarks: true,
+          totals: { ...row, id: "total", sl: 0, label: "Total", pageNo: "" },
+        },
+      ),
+    );
     return {
       month,
       monthLabelBn,
@@ -748,7 +815,7 @@ export function buildOfficialConsumePack(
             consumeTable(summary.title, [org], summary.rows, {
               kind: "leave",
               showPageNo: true,
-              showManpower: false,
+              showManpower: true,
               remarks: true,
               totals: { ...summary.totals, label: "Total" },
             }),
@@ -759,6 +826,8 @@ export function buildOfficialConsumePack(
     };
   }
 
+  const wings = buildOfficialWingConsume(month, memberType);
+  const byWing = membersByWing(month, memberType);
   const camp = buildOfficialCampConsume(month, memberType);
   const admin = wings.rows.find((r) => r.id === "admin");
   const ashkona = wings.rows.filter((r) => r.id !== "admin");
@@ -766,66 +835,59 @@ export function buildOfficialConsumePack(
     ? [{ ...admin, sl: 1, pageNo: "" }]
     : [];
 
+  const filled = (id: string, table: OfficialConsumeTable): OfficialConsumePage[] =>
+    table.rows.length ? [{ id, tables: [table] }] : [];
+
   const pages: OfficialConsumePage[] = [
-    {
-      id: "monthly-all",
-      tables: [
-        consumeTable(wings.title, [org], wings.rows, {
-          showPageNo: true,
-          remarks: false,
-          totals: { ...wings.totals, label: "Total" },
-        }),
-      ],
-    },
-    {
-      id: "monthly-camp",
-      tables: [
-        consumeTable(camp.title, [org], camp.rows, {
-          showPageNo: false,
-          remarks: true,
-          totals: { ...camp.totals, label: "Total" },
-        }),
-      ],
-    },
-    {
-      id: "monthly-hq",
-      tables: [
-        consumeTable(`Consume account by wing — ${monthLabel}`, [org], hqRows, {
-          showPageNo: false,
-          remarks: true,
-        }),
-      ],
-    },
-    {
-      id: "monthly-ashkona",
-      tables: [
-        consumeTable(
-          `Consume account by wing — ${monthLabel}`,
-          [org],
-          ashkona.map((row, i) => ({ ...row, sl: i + 1, pageNo: "" })),
-          { showPageNo: false, remarks: true },
-        ),
-      ],
-    },
-    ...WING_DEFS.flatMap((def) => {
-      const members = byWing.get(def.id) ?? [];
-      if (memberType !== "all" && members.length === 0) return [];
-      const rows = wingPageRows(def.id, members, {
-        english: true,
-      });
+    ...filled(
+      "monthly-all",
+      consumeTable(wings.title, [org], wings.rows, {
+        showPageNo: true,
+        remarks: false,
+        totals: { ...wings.totals, label: "Total" },
+      }),
+    ),
+    ...filled(
+      "monthly-camp",
+      consumeTable(camp.title, [org], camp.rows, {
+        showPageNo: false,
+        remarks: true,
+        totals: { ...camp.totals, label: "Total" },
+      }),
+    ),
+    ...filled(
+      "monthly-hq",
+      consumeTable(`Consume account by wing — ${monthLabel}`, [org], hqRows, {
+        showPageNo: false,
+        remarks: true,
+      }),
+    ),
+    ...filled(
+      "monthly-ashkona",
+      consumeTable(
+        `Consume account by wing — ${monthLabel}`,
+        [org],
+        ashkona.map((row, i) => ({ ...row, sl: i + 1, pageNo: "" })),
+        { showPageNo: false, remarks: true },
+      ),
+    ),
+    ...wings.rows.flatMap((row) => {
+      const members = byWing.get(row.id) ?? [];
+      const pageRows = wingPageRows(row.id, members, { english: true });
+      if (!pageRows.length) return [];
       return [
         {
-          id: `monthly-pages-${def.id}`,
+          id: `monthly-pages-${row.id}`,
           tables: [
             consumeTable(
-              `Consume account by wing — ${monthLabel} (${def.label})`,
+              `Consume account by wing — ${monthLabel} (${row.label})`,
               [org],
-              rows,
+              pageRows,
               {
                 kind: "consume-pages",
                 showPageNo: false,
                 remarks: true,
-                totals: { ...totalsRow(rows), label: "Total" },
+                totals: { ...totalsRow(pageRows), label: "Total" },
               },
             ),
           ],

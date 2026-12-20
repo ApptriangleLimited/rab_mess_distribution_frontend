@@ -2,14 +2,11 @@
 
 import { forwardRef, type ReactNode } from "react";
 import {
-  officialBghDays,
+  LEAVE_CONSUME_COLUMNS,
+  MONTHLY_CONSUME_COLUMNS,
   officialFrDays,
   officialLeaveTotal,
-  officialLnkDays,
-  officialMedDays,
-  officialMsDays,
-  officialWitDays,
-  officialWrDays,
+  officialOtherDays,
   type OfficialConsumePack,
   type OfficialConsumeRow,
   type OfficialConsumeTable,
@@ -41,20 +38,27 @@ function Signs() {
   );
 }
 
+function showOtherColumn(table: OfficialConsumeTable) {
+  if (table.kind === "leave" || table.kind === "tag") return false;
+  return [table.totals, ...table.rows].some((row) => officialOtherDays(row.tagDays) > 0);
+}
+
 function tableColCount(table: OfficialConsumeTable) {
-  if (table.kind === "tag") {
-    return 4 + (table.showPageNo ? 1 : 0) + (table.remarks ? 1 : 0);
-  }
+  const pageCol = table.kind !== "consume-pages" && table.showPageNo ? 1 : 0;
+  const remarks = table.remarks ? 1 : 0;
+  if (table.kind === "tag") return 4 + pageCol + remarks;
   if (table.kind === "leave") {
-    return (
-      11 +
-      (table.showPageNo ? 1 : 0) +
-      (table.showManpower ? 1 : 0) +
-      (table.remarks ? 1 : 0)
-    );
+    const manpower = table.showManpower ? 1 : 0;
+    return 2 + pageCol + manpower + LEAVE_CONSUME_COLUMNS.length + 1 + remarks;
   }
-  const pageCol = table.kind !== "consume-pages" && table.showPageNo;
-  return 16 + (pageCol ? 1 : 0) + (table.remarks ? 1 : 0);
+  return (
+    3 +
+    pageCol +
+    MONTHLY_CONSUME_COLUMNS.length +
+    (showOtherColumn(table) ? 1 : 0) +
+    1 +
+    remarks
+  );
 }
 
 function TitleHead({ table }: { table: OfficialConsumeTable }) {
@@ -78,40 +82,40 @@ function TitleHead({ table }: { table: OfficialConsumeTable }) {
 function ConsumeTable({ table }: { table: OfficialConsumeTable }) {
   const all = [...table.rows, table.totals];
   const pageCol = table.kind !== "consume-pages" && table.showPageNo;
+  const other = showOtherColumn(table);
   return (
-    <table className="w-full border-collapse text-[9px] text-black">
+    <table className="w-full border-collapse text-[8px] text-black">
       <thead>
         <TitleHead table={table} />
         <tr className="consume-col-titles">
-          <th className="border border-black px-1 py-1 align-bottom">SL</th>
-          <th className="border border-black px-1 py-1 align-bottom">
+          <th className="border border-black px-0.5 py-1 align-bottom">SL</th>
+          <th className="border border-black px-0.5 py-1 align-bottom">
             {table.kind === "consume-pages" ? "Page no" : "Wing"}
           </th>
           {pageCol ? (
-            <th className="border border-black px-1 py-1 align-bottom">
+            <th className="border border-black px-0.5 py-1 align-bottom">
               Page no
             </th>
           ) : null}
-          <th className="border border-black px-1 py-1 align-bottom">
+          <th className="border border-black px-0.5 py-1 align-bottom">
             Manpower
           </th>
-          <th className="border border-black px-1 py-1 align-bottom">MS</th>
-          <th className="border border-black px-1 py-1 align-bottom">FR</th>
-          <th className="border border-black px-1 py-1 align-bottom">CL</th>
-          <th className="border border-black px-1 py-1 align-bottom">PL</th>
-          <th className="border border-black px-1 py-1 align-bottom">JL</th>
-          <th className="border border-black px-1 py-1 align-bottom">CD</th>
-          <th className="border border-black px-1 py-1 align-bottom">TRG</th>
-          <th className="border border-black px-1 py-1 align-bottom">WT</th>
-          <th className="border border-black px-1 py-1 align-bottom">MED</th>
-          <th className="border border-black px-1 py-1 align-bottom">BGH</th>
-          <th className="border border-black px-1 py-1 align-bottom">LNK</th>
-          <th className="border border-black px-1 py-1 align-bottom">WR</th>
-          <th className="border border-black px-1 py-1 align-bottom">
+          {MONTHLY_CONSUME_COLUMNS.map((column) => (
+            <th
+              key={column.key}
+              className="border border-black px-0.5 py-1 align-bottom"
+            >
+              {column.label}
+            </th>
+          ))}
+          {other ? (
+            <th className="border border-black px-0.5 py-1 align-bottom">Other</th>
+          ) : null}
+          <th className="border border-black px-0.5 py-1 align-bottom">
             Total days
           </th>
           {table.remarks ? (
-            <th className="border border-black px-1 py-1 align-bottom">
+            <th className="border border-black px-0.5 py-1 align-bottom">
               Remarks
             </th>
           ) : null}
@@ -126,46 +130,23 @@ function ConsumeTable({ table }: { table: OfficialConsumeTable }) {
             centerLabel={table.kind === "consume-pages"}
             remarks={table.remarks}
           >
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
+            <td className="border border-black px-0.5 py-1 text-center tabular-nums">
               {cell(row.manpower)}
             </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(officialMsDays(row.tagDays))}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(officialFrDays(row.tagDays))}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(row.tagDays.CL ?? 0)}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(row.tagDays.PL ?? 0)}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(row.tagDays.JL ?? 0)}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(row.tagDays.CD ?? 0)}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(row.tagDays.TRG ?? 0)}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(officialWitDays(row.tagDays))}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(officialMedDays(row.tagDays))}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(officialBghDays(row.tagDays))}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(officialLnkDays(row.tagDays))}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(officialWrDays(row.tagDays))}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
+            {MONTHLY_CONSUME_COLUMNS.map((column) => (
+              <td
+                key={column.key}
+                className="border border-black px-0.5 py-1 text-center tabular-nums"
+              >
+                {cell(column.days(row.tagDays))}
+              </td>
+            ))}
+            {other ? (
+              <td className="border border-black px-0.5 py-1 text-center tabular-nums">
+                {cell(officialOtherDays(row.tagDays))}
+              </td>
+            ) : null}
+            <td className="border border-black px-0.5 py-1 text-center tabular-nums">
               {cell(row.totalDays)}
             </td>
           </DataRow>
@@ -247,14 +228,14 @@ function LeaveTable({ table }: { table: OfficialConsumeTable }) {
               Manpower
             </th>
           ) : null}
-          <th className="border border-black px-1 py-1 align-bottom">CL</th>
-          <th className="border border-black px-1 py-1 align-bottom">PL</th>
-          <th className="border border-black px-1 py-1 align-bottom">JL</th>
-          <th className="border border-black px-1 py-1 align-bottom">TRG</th>
-          <th className="border border-black px-1 py-1 align-bottom">WT</th>
-          <th className="border border-black px-1 py-1 align-bottom">MED</th>
-          <th className="border border-black px-1 py-1 align-bottom">BGH</th>
-          <th className="border border-black px-1 py-1 align-bottom">LNK</th>
+          {LEAVE_CONSUME_COLUMNS.map((column) => (
+            <th
+              key={column.key}
+              className="border border-black px-0.5 py-1 align-bottom"
+            >
+              {column.label}
+            </th>
+          ))}
           <th className="border border-black px-1 py-1 align-bottom">Total</th>
           {table.remarks ? (
             <th className="border border-black px-1 py-1 align-bottom">
@@ -276,30 +257,14 @@ function LeaveTable({ table }: { table: OfficialConsumeTable }) {
                 {cell(row.manpower)}
               </td>
             ) : null}
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(row.tagDays.CL ?? 0)}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(row.tagDays.PL ?? 0)}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(row.tagDays.JL ?? 0)}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(row.tagDays.TRG ?? 0)}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(officialWitDays(row.tagDays))}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(officialMedDays(row.tagDays))}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(officialBghDays(row.tagDays))}
-            </td>
-            <td className="border border-black px-1 py-1 text-center tabular-nums">
-              {cell(officialLnkDays(row.tagDays))}
-            </td>
+            {LEAVE_CONSUME_COLUMNS.map((column) => (
+              <td
+                key={column.key}
+                className="border border-black px-0.5 py-1 text-center tabular-nums"
+              >
+                {cell(column.days(row.tagDays))}
+              </td>
+            ))}
             <td className="border border-black px-1 py-1 text-center tabular-nums">
               {cell(officialLeaveTotal(row.tagDays))}
             </td>

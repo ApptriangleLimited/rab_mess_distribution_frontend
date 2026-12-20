@@ -11,6 +11,7 @@ import type { LedgerRow } from "@/lib/reports";
 import { tagLabel } from "@/i18n";
 import { useI18n, useT } from "@/i18n/provider";
 import { consumeRankShort } from "@/lib/consume-rank-short";
+import { consumeTagHeader } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 type Density = "default" | "medium" | "comfortable";
@@ -172,6 +173,8 @@ export function MonthLedgerBoard({
   const TAG_LEFT0 = hideUserDetails ? SER_W : NAME_LEFT + NAME_W;
   const visibleTags = hideTagResults ? [] : tagCodes;
   const resultColCount = visibleTags.length + (showAllColumn ? 1 : 0);
+  /** Many consume tags stay in the scroll so the day columns are not covered. */
+  const stickResults = visibleTags.length <= 12;
   const cellPad = d.pad;
   const rowH = d.rowH;
 
@@ -294,19 +297,20 @@ export function MonthLedgerBoard({
                     key={code}
                     title={tagLabel(code, locale)}
                     className={cn(
-                      "sticky z-40 box-border border-b border-r border-neutral-300 bg-emerald-100 text-center font-mono text-emerald-800 dark:border-neutral-700 dark:bg-emerald-950 dark:text-emerald-300",
+                      "box-border border-b border-r border-neutral-300 bg-emerald-100 text-center font-mono text-emerald-800 dark:border-neutral-700 dark:bg-emerald-950 dark:text-emerald-300",
+                      stickResults && "sticky z-40",
                       d.tagHead,
-                      last && "shadow-[4px_0_8px_-2px_rgba(0,0,0,0.22)]",
+                      last && stickResults && "shadow-[4px_0_8px_-2px_rgba(0,0,0,0.22)]",
                     )}
                     style={{
-                      left: TAG_LEFT0 + i * TAG_W,
+                      left: stickResults ? TAG_LEFT0 + i * TAG_W : undefined,
                       width: TAG_W,
                       minWidth: TAG_W,
                       maxWidth: TAG_W,
-                      padding: cellPad,
+                      padding: "4px 1px",
                     }}
                   >
-                    {code}
+                    {centerColumnTitles ? consumeTagHeader(code) : code}
                   </th>
                 );
               })}
@@ -476,17 +480,18 @@ export function MonthLedgerBoard({
                       <td
                         key={code}
                         className={cn(
-                          "sticky z-30 box-border border-b border-r border-neutral-200 text-center font-mono font-semibold tabular-nums text-neutral-800 dark:border-neutral-800 dark:text-neutral-200",
+                          "box-border border-b border-r border-neutral-200 text-center font-mono font-semibold tabular-nums text-neutral-800 dark:border-neutral-800 dark:text-neutral-200",
+                          stickResults && "sticky z-30",
                           d.bodyMono,
                           stickyTagBg,
-                          last && "shadow-[4px_0_8px_-2px_rgba(0,0,0,0.22)]",
+                          last && stickResults && "shadow-[4px_0_8px_-2px_rgba(0,0,0,0.22)]",
                         )}
                         style={{
-                          left: TAG_LEFT0 + i * TAG_W,
+                          left: stickResults ? TAG_LEFT0 + i * TAG_W : undefined,
                           width: TAG_W,
                           minWidth: TAG_W,
                           maxWidth: TAG_W,
-                          padding: cellPad,
+                          padding: "4px 1px",
                         }}
                       >
                         {row.tagCounts[code] ?? "—"}

@@ -2,14 +2,12 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { consumeHqLine } from "@/components/consume/consume-report-masthead";
 import {
-  officialBghDays,
+  LEAVE_CONSUME_COLUMNS,
+  MONTHLY_CONSUME_COLUMNS,
   officialFrDays,
   officialLeaveTotal,
-  officialLnkDays,
-  officialMedDays,
-  officialMsDays,
-  officialWitDays,
-  officialWrDays,
+  officialOtherDays,
+  officialSheetOrientation,
   type OfficialConsumePack,
   type OfficialConsumeRow,
   type OfficialConsumeTable,
@@ -48,38 +46,27 @@ function tableBody(table: OfficialConsumeTable) {
       return [
         ...lead,
         ...(table.showManpower ? [cell(row.manpower)] : []),
-        cell(row.tagDays.CL ?? 0),
-        cell(row.tagDays.PL ?? 0),
-        cell(row.tagDays.JL ?? 0),
-        cell(row.tagDays.TRG ?? 0),
-        cell(officialWitDays(row.tagDays)),
-        cell(officialMedDays(row.tagDays)),
-        cell(officialBghDays(row.tagDays)),
-        cell(officialLnkDays(row.tagDays)),
+        ...LEAVE_CONSUME_COLUMNS.map((column) => cell(column.days(row.tagDays))),
         cell(officialLeaveTotal(row.tagDays)),
         ...(table.remarks ? [""] : []),
       ];
     }
 
+    const other = showOtherColumn(table);
     return [
       ...lead,
       cell(row.manpower),
-      cell(officialMsDays(row.tagDays)),
-      cell(officialFrDays(row.tagDays)),
-      cell(row.tagDays.CL ?? 0),
-      cell(row.tagDays.PL ?? 0),
-      cell(row.tagDays.JL ?? 0),
-      cell(row.tagDays.CD ?? 0),
-      cell(row.tagDays.TRG ?? 0),
-      cell(officialWitDays(row.tagDays)),
-      cell(officialMedDays(row.tagDays)),
-      cell(officialBghDays(row.tagDays)),
-      cell(officialLnkDays(row.tagDays)),
-      cell(officialWrDays(row.tagDays)),
+      ...MONTHLY_CONSUME_COLUMNS.map((column) => cell(column.days(row.tagDays))),
+      ...(other ? [cell(officialOtherDays(row.tagDays))] : []),
       cell(row.totalDays),
       ...(table.remarks ? [""] : []),
     ];
   });
+}
+
+function showOtherColumn(table: OfficialConsumeTable) {
+  if (table.kind === "leave" || table.kind === "tag") return false;
+  return [table.totals, ...table.rows].some((row) => officialOtherDays(row.tagDays) > 0);
 }
 
 function tableHead(table: OfficialConsumeTable) {
@@ -100,14 +87,7 @@ function tableHead(table: OfficialConsumeTable) {
     return [
       ...lead,
       ...(table.showManpower ? ["Manpower"] : []),
-      "CL",
-      "PL",
-      "JL",
-      "TRG",
-      "WT",
-      "MED",
-      "BGH",
-      "LNK",
+      ...LEAVE_CONSUME_COLUMNS.map((column) => column.label),
       "Total",
       ...(table.remarks ? ["Remarks"] : []),
     ];
@@ -115,18 +95,8 @@ function tableHead(table: OfficialConsumeTable) {
   return [
     ...lead,
     "Manpower",
-    "MS",
-    "FR",
-    "CL",
-    "PL",
-    "JL",
-    "CD",
-    "TRG",
-    "WT",
-    "MED",
-    "BGH",
-    "LNK",
-    "WR",
+    ...MONTHLY_CONSUME_COLUMNS.map((column) => column.label),
+    ...(showOtherColumn(table) ? ["Other"] : []),
     "Total days",
     ...(table.remarks ? ["Remarks"] : []),
   ];
@@ -148,14 +118,15 @@ function drawOfficialTable(doc: jsPDF, table: OfficialConsumeTable) {
   const body = tableBody(table);
   const pageCol = table.kind !== "consume-pages" && table.showPageNo;
   const leadSpan = 2 + (pageCol ? 1 : 0);
+  const wide = head.length > 12;
 
   autoTable(doc, {
     startY: y,
     head: [head],
     body,
     styles: {
-      fontSize: 7,
-      cellPadding: 1,
+      fontSize: wide ? 5.5 : 7,
+      cellPadding: wide ? 0.4 : 1,
       halign: "center",
       valign: "middle",
       lineWidth: 0.2,
@@ -202,7 +173,18 @@ export function downloadOfficialConsumePdf(args: {
     [];
   if (!tables.length) return;
 
-  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const wide = tables.some(
+    (table) => table.kind === "consume" || table.kind === "consume-pages" || table.kind === "leave",
+  );
+  const doc = new jsPDF({
+    orientation: args.pack
+      ? officialSheetOrientation(args.pack.sheet)
+      : wide
+        ? "landscape"
+        : "portrait",
+    unit: "mm",
+    format: "a4",
+  });
   tables.forEach((table, i) => {
     if (i > 0) doc.addPage();
     drawOfficialTable(doc, table);

@@ -67,7 +67,7 @@ export const CONSUME_LEDGER_TAGS: DailyTag[] = [
   "WR",
 ];
 
-/** Consume-user reports — PL sits after CL and before JL. */
+/** Consume-user reports — PL sits after CL and before JL. WR closes the sheet. */
 export const CONSUME_REPORT_LEDGER_TAGS: DailyTag[] = [
   "MS",
   "FR",
@@ -80,6 +80,14 @@ export const CONSUME_REPORT_LEDGER_TAGS: DailyTag[] = [
   "MED",
   "BGH",
   "LNK",
+  "RL",
+  "ML",
+  "MOL",
+  "CMH",
+  "RBH",
+  "AWL",
+  "OSL",
+  "PE",
   "WR",
 ];
 
@@ -113,8 +121,21 @@ export const CONSUME_REPORT_LEDGER_SOURCE_TAGS: DailyTag[] = [
   "MED",
   "BGH",
   "LNK",
+  "RL",
+  "ML",
+  "MOL",
+  "CMH",
+  "RBH",
+  "AWL",
+  "OSL",
+  "PE",
   "WR",
 ];
+
+/** Paper sheets print WIT as WT. The stored tag stays WIT. */
+export function consumeTagHeader(code: string) {
+  return code === "WIT" ? "WT" : code;
+}
 
 export const DAILY_TAGS: {
   code: BuiltInDailyTag;

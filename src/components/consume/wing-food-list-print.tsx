@@ -2,7 +2,7 @@
 
 import { forwardRef } from "react";
 import {
-  officialFrDays,
+  MONTHLY_CONSUME_COLUMNS,
   type OfficialConsumeTable,
 } from "@/lib/consume-official-reports";
 import { consumeHqLine } from "@/components/consume/consume-report-masthead";
@@ -60,18 +60,11 @@ export const WingFoodListPrint = forwardRef<HTMLDivElement, Props>(
               <th className="border border-black px-1 py-1">SL</th>
               <th className="border border-black px-1 py-1">Page no</th>
               <th className="border border-black px-1 py-1">Manpower</th>
-              <th className="border border-black px-1 py-1">MS</th>
-              <th className="border border-black px-1 py-1">FR</th>
-              <th className="border border-black px-1 py-1">CL</th>
-              <th className="border border-black px-1 py-1">PL</th>
-              <th className="border border-black px-1 py-1">JL</th>
-              <th className="border border-black px-1 py-1">CD</th>
-              <th className="border border-black px-1 py-1">TRG</th>
-              <th className="border border-black px-1 py-1">WT</th>
-              <th className="border border-black px-1 py-1">MED</th>
-              <th className="border border-black px-1 py-1">BGH</th>
-              <th className="border border-black px-1 py-1">LNK</th>
-              <th className="border border-black px-1 py-1">WR</th>
+              {MONTHLY_CONSUME_COLUMNS.map((column) => (
+                <th key={column.key} className="border border-black px-1 py-1">
+                  {column.label}
+                </th>
+              ))}
               <th className="border border-black px-1 py-1">Total days</th>
             </tr>
           </thead>
@@ -101,42 +94,14 @@ export const WingFoodListPrint = forwardRef<HTMLDivElement, Props>(
                 <td className="border border-black px-1 py-0.5 text-center tabular-nums">
                   {cell(row.manpower)}
                 </td>
-                <td className="border border-black px-1 py-0.5 text-center tabular-nums">
-                  {cell(row.tagDays.MS ?? 0)}
-                </td>
-                <td className="border border-black px-1 py-0.5 text-center tabular-nums">
-                  {cell(officialFrDays(row.tagDays))}
-                </td>
-                <td className="border border-black px-1 py-0.5 text-center tabular-nums">
-                  {cell(row.tagDays.CL ?? 0)}
-                </td>
-                <td className="border border-black px-1 py-0.5 text-center tabular-nums">
-                  {cell(row.tagDays.PL ?? 0)}
-                </td>
-                <td className="border border-black px-1 py-0.5 text-center tabular-nums">
-                  {cell(row.tagDays.JL ?? 0)}
-                </td>
-                <td className="border border-black px-1 py-0.5 text-center tabular-nums">
-                  {cell(row.tagDays.CD ?? 0)}
-                </td>
-                <td className="border border-black px-1 py-0.5 text-center tabular-nums">
-                  {cell(row.tagDays.TRG ?? 0)}
-                </td>
-                <td className="border border-black px-1 py-0.5 text-center tabular-nums">
-                  {cell(row.tagDays.WIT ?? 0)}
-                </td>
-                <td className="border border-black px-1 py-0.5 text-center tabular-nums">
-                  {cell(row.tagDays.MED ?? 0)}
-                </td>
-                <td className="border border-black px-1 py-0.5 text-center tabular-nums">
-                  {cell(row.tagDays.BGH ?? 0)}
-                </td>
-                <td className="border border-black px-1 py-0.5 text-center tabular-nums">
-                  {cell(row.tagDays.LNK ?? 0)}
-                </td>
-                <td className="border border-black px-1 py-0.5 text-center tabular-nums">
-                  {cell(row.tagDays.WR ?? 0)}
-                </td>
+                {MONTHLY_CONSUME_COLUMNS.map((column) => (
+                  <td
+                    key={column.key}
+                    className="border border-black px-1 py-0.5 text-center tabular-nums"
+                  >
+                    {cell(column.days(row.tagDays))}
+                  </td>
+                ))}
                 <td className="border border-black px-1 py-0.5 text-center tabular-nums">
                   {cell(row.totalDays)}
                 </td>

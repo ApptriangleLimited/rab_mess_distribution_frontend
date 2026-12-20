@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef } from "react";
-import { CONSUME_REPORT_META } from "@/lib/constants";
+import { CONSUME_REPORT_META, consumeTagHeader } from "@/lib/constants";
 import { formatMonthLong } from "@/lib/date";
 import type { DailyTag } from "@/lib/types";
 import type { LedgerRow } from "@/lib/reports";
@@ -137,10 +137,19 @@ export const MonthLedgerPrint = forwardRef<HTMLDivElement, Props>(
 
     /** Inside the preview padding and the 8mm print margin, so the last column stays on the sheet. */
     const pageMm = english ? 270 : 291;
+    const manyTags = tagCodes.length > 12;
     const tagColMm = (code: string) =>
-      english ? (code.length >= 3 ? 6.5 : 5.2) : 7;
+      english
+        ? code.length >= 3
+          ? manyTags
+            ? 5.2
+            : 6.5
+          : manyTags
+            ? 4.2
+            : 5.2
+        : 7;
     const tagColsMm = tagCodes.reduce((s, code) => s + tagColMm(code), 0);
-    const totalColMm = english ? 8 : 10;
+    const totalColMm = english ? (manyTags ? 7 : 8) : 10;
     const fixedWithoutName = showSrbNo
       ? english
         ? 6 + 16 + 10 + 11
@@ -148,9 +157,9 @@ export const MonthLedgerPrint = forwardRef<HTMLDivElement, Props>(
       : english
         ? 6 + 16 + 11
         : 7 + 22 + 16;
-    const minDayMm = 3.4;
+    const minDayMm = manyTags ? 2.8 : 3.4;
     const maxNameMm = Math.max(
-      14,
+      12,
       pageMm -
         fixedWithoutName -
         tagColsMm -
@@ -162,7 +171,7 @@ export const MonthLedgerPrint = forwardRef<HTMLDivElement, Props>(
       ...rows.map((row) => row.user.name.trim().length),
       1,
     );
-    const nameMm = Math.min(maxNameMm, Math.max(14, longestName * 1.45 + 2));
+    const nameMm = Math.min(maxNameMm, Math.max(12, longestName * 1.45 + 2));
     const identityMm = showSrbNo
       ? english
         ? [6, 16, 10, 11, nameMm]
@@ -174,7 +183,7 @@ export const MonthLedgerPrint = forwardRef<HTMLDivElement, Props>(
     const reservedMm =
       identityMm.reduce((s, n) => s + n, 0) + tagColsMm + totalColMm;
     const dayColMm = Math.max(
-      3.5,
+      manyTags ? 2.6 : 3.5,
       (pageMm - reservedMm) / Math.max(columns.length, 1),
     );
 
@@ -265,7 +274,7 @@ export const MonthLedgerPrint = forwardRef<HTMLDivElement, Props>(
                     code.length >= 3 ? "ledger-tag-3 text-[5.5px]" : "text-[7px]",
                   )}
                 >
-                  {code}
+                  {consumeTagHeader(code)}
                 </th>
               ))}
               <th className="overflow-hidden border border-black px-0 py-1 text-[7px] whitespace-nowrap">

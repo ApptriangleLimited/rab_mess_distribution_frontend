@@ -10,6 +10,7 @@ import { ConsumeSignOff } from "@/components/consume/consume-sign-off";
 import { useT } from "@/i18n/provider";
 import { chunkBillRows } from "@/lib/consume-bill-pages";
 import { consumeRankShort } from "@/lib/consume-rank-short";
+import { consumeTagHeader } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -112,7 +113,7 @@ export const LeaveMedBillPrint = forwardRef<HTMLDivElement, Props>(
               <th className="border border-black px-1 py-1">Name</th>
               {tags.map((code) => (
                 <th key={code} className="border border-black px-1 py-1">
-                  {code}
+                  {consumeTagHeader(code)}
                 </th>
               ))}
               <th className="border border-black px-1 py-1">Total</th>

@@ -311,6 +311,55 @@ function countedAssignmentsInMonth(month: string): DailyAssignment[] {
   return out;
 }
 
+/**
+ * Person-days for the consume summary.
+ * A painted tag stays painted. An empty day uses the default tag through today.
+ * Civilians and guests are left out. Nothing is written back to Daily RR.
+ */
+export function projectConsumeMonth(month: string): {
+  user: User;
+  tagDays: Partial<Record<DailyTag, number>>;
+}[] {
+  const state = reportState();
+  const today = todayISO();
+  const todayMonth = today.slice(0, 7);
+  if (month > todayMonth) return [];
+
+  const dayCount = daysInMonth(month);
+  const lastDay =
+    month < todayMonth ? dayCount : Math.min(dayCount, Number(today.slice(8, 10)));
+  const stored = new Map<string, DailyAssignment>();
+  for (const row of state.assignments) {
+    if (!row.date.startsWith(month) || !row.tag || row.date > today) continue;
+    stored.set(`${row.user_id}|${row.date}`, row);
+  }
+  const suppressed = new Set(state.suppressed_carries ?? []);
+  const rows: { user: User; tagDays: Partial<Record<DailyTag, number>> }[] = [];
+
+  for (const user of state.users) {
+    if (!isCockpitMember(user)) continue;
+    const tagDays: Partial<Record<DailyTag, number>> = {};
+    for (let day = 1; day <= lastDay; day += 1) {
+      const date = dateInMonth(month, day);
+      const row = stored.get(`${user.id}|${date}`);
+      const tag = registerCountedTag(
+        user,
+        date,
+        row?.tag,
+        suppressed.has(`${user.id}|${date}`),
+        today,
+        false,
+      );
+      if (!tag) continue;
+      tagDays[tag] = (tagDays[tag] ?? 0) + 1;
+    }
+    if (Object.values(tagDays).some((days) => (days ?? 0) > 0)) {
+      rows.push({ user, tagDays });
+    }
+  }
+  return rows;
+}
+
 function forceByUserId() {
   return new Map(reportState().users.map((u) => [u.id, u.force] as const));
 }
@@ -517,7 +566,19 @@ export function buildTagBill(
 
 export function buildLeaveMedBill(
   month: string,
-  tags: readonly DailyTag[] = ["CL", "PL", "JL", "TRG", "WIT", "MED", "BGH", "LNK"],
+  tags: readonly DailyTag[] = [
+    "CL",
+    "PL",
+    "JL",
+    "TRG",
+    "WIT",
+    "MED",
+    "BGH",
+    "LNK",
+    "RL",
+    "ML",
+    "MOL",
+  ],
 ): {
   month: string;
   tags: DailyTag[];

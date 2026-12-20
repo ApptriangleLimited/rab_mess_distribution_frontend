@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import { CONSUME_REPORT_META } from "@/lib/constants";
+import { CONSUME_REPORT_META, consumeTagHeader } from "@/lib/constants";
 import { formatMonthLong } from "@/lib/date";
 import type { DailyTag } from "@/lib/types";
 import type { LedgerRow } from "@/lib/reports";
@@ -95,7 +95,7 @@ export function downloadConsumeLedgerPdf({
         "Rank",
         "Name",
         ...dayHeaders.map(String),
-        ...tagCodes,
+        ...tagCodes.map((code) => consumeTagHeader(code)),
         "Total",
       ];
       const serialOffset = pageIndex * CONSUME_BILL_ROWS_PER_PAGE;
@@ -158,7 +158,7 @@ export function downloadConsumeLedgerPdf({
           lineColor: 0,
           textColor: 0,
           overflow: "visible",
-          minCellWidth: 4.2,
+          minCellWidth: tagCodes.length > 12 ? 3.1 : 4.2,
         },
         headStyles: {
           fillColor: [255, 255, 255],
