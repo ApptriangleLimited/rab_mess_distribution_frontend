@@ -261,7 +261,10 @@ function assignmentsInMonth(month: string): DailyAssignment[] {
   return reportState().assignments.filter((a) => a.date.startsWith(month));
 }
 
-/** Daily RR counted days: stored paint + default-tag carry through today only. */
+/**
+ * Consume counted days: a stored paint stays painted, including on an MFR-locked member.
+ * An empty day uses the default tag through today only.
+ */
 function countedAssignmentsInMonth(month: string): DailyAssignment[] {
   const state = reportState();
   const today = todayISO();
@@ -291,6 +294,7 @@ function countedAssignmentsInMonth(month: string): DailyAssignment[] {
         row?.tag,
         suppressed.has(`${user.id}|${date}`),
         today,
+        false,
       );
       if (!tag) continue;
       out.push({

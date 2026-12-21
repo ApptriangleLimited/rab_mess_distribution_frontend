@@ -21,6 +21,7 @@ import { roleLabel } from "@/i18n";
 import { ApiClientError } from "@/lib/api/client";
 import { changePasswordAtLogin, loginStaff } from "@/lib/api/auth";
 import { StaffPasswordPolicy } from "@/components/settings/staff-password-policy";
+import { SrbLogo } from "@/components/shared/srb-logo";
 import { staffPasswordReady } from "@/lib/staff-password";
 import { isApiEnabled, isCcApiEnabled } from "@/lib/api/mode";
 import type { Role } from "@/lib/types";
@@ -144,7 +145,7 @@ export default function LoginPage() {
         rememberMe,
         data.refresh_token,
         data.staff.srb_id || data.staff.rab_id || data.staff.email,
-        undefined,
+        data.staff.avatar,
         data.staff.desk,
       );
       try {
@@ -321,9 +322,8 @@ export default function LoginPage() {
           className="relative max-w-lg"
         >
           <div className="mb-10 flex items-center gap-4">
-            <div className="relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-b from-primary-light to-primary-dark text-[9px] font-semibold tracking-[0.04em] shadow-[0_0_0_1px_rgba(255,255,255,0.08),0_12px_28px_rgba(6,121,87,0.35)]">
-              DRC
-              <span className="absolute inset-[2px] rounded-full border border-white/10" />
+            <div className="relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-white shadow-[0_0_0_1px_rgba(255,255,255,0.08),0_12px_28px_rgba(6,121,87,0.35)]">
+              <SrbLogo className="h-12 w-12" />
             </div>
             <div className="min-w-0">
               <p className="text-[10px] font-medium uppercase tracking-[0.28em] text-white/45">

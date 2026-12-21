@@ -161,7 +161,7 @@ async function fetchLiveReportSource(params: {
     : { from: params.from, to: params.to };
 
   const [assignRes, memberRes, extrasRes] = await Promise.allSettled([
-    listAssignments(assignQuery),
+    listAssignments({ ...assignQuery, persist_defaults: "0" }),
     loadCachedMembers(),
     loadCachedRates(),
   ]);

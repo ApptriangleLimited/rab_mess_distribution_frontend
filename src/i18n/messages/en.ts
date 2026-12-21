@@ -1400,6 +1400,7 @@ export const en = {
       searchPlaceholder: "Search activity…",
       plannedMeals: "Planned Meals",
       totalConsumption: "Total Consumption",
+      nonMsPunches: "Punched, not MS",
       duplicateAttempts: "Duplicate Attempts",
       todayHint: "Today",
       colName: "Name",

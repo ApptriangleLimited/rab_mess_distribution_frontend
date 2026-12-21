@@ -1403,6 +1403,7 @@ export const bn = {
       searchPlaceholder: "কার্যক্রম খুঁজুন…",
       plannedMeals: "পরিকল্পিত খাবার",
       totalConsumption: "মোট কনজিউম",
+      nonMsPunches: "MS ছাড়া পাঞ্চ",
       duplicateAttempts: "ডুপ্লিকেট চেষ্টা",
       todayHint: "আজ",
       colName: "নাম",

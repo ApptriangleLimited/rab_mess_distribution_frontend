@@ -1,3 +1,4 @@
+import { SRB_LOGO_SRC } from "@/lib/constants";
 import { cn, initials } from "@/lib/utils";
 
 const sizeClass = {
@@ -39,13 +40,15 @@ export function UserAvatar({
   className?: string;
 }) {
   if (src) {
+    const logo = src === SRB_LOGO_SRC;
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={src}
         alt=""
         className={cn(
-          "inline-block shrink-0 rounded-full object-cover ring-1 ring-white/25",
+          "inline-block shrink-0 rounded-full ring-1 ring-white/25",
+          logo ? "bg-white object-contain p-0.5" : "object-cover",
           sizeClass[size],
           muted && "opacity-60 grayscale",
           className,

@@ -11,7 +11,7 @@ import { useToast } from "@/components/shared/toast-provider";
 import { ApiClientError } from "@/lib/api/client";
 import { getStaffMe, staffSrbId, updateStaffProfile } from "@/lib/api/auth";
 import { isCcApiEnabled } from "@/lib/api/mode";
-import { SEED_STAFF_EMAIL } from "@/lib/constants";
+import { SEED_STAFF_EMAIL, SRB_LOGO_SRC } from "@/lib/constants";
 import { setProfileAvatar } from "@/lib/session";
 import type { Role, Session } from "@/lib/types";
 import { useT } from "@/i18n/provider";
@@ -43,7 +43,7 @@ export function ProfileDialog({
   );
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [preview, setPreview] = useState<string | null>(avatarUrl);
+  const [preview, setPreview] = useState<string | null>(avatarUrl || SRB_LOGO_SRC);
   const [busy, setBusy] = useState(false);
 
   function fallbackUsername(nextUser = session.username) {
@@ -53,7 +53,7 @@ export function ProfileDialog({
   function resetFromSession(
     nextName = session.name,
     nextUser = fallbackUsername(),
-    nextAvatar = avatarUrl,
+    nextAvatar = avatarUrl || SRB_LOGO_SRC,
   ) {
     setName(nextName);
     setUsername(nextUser);

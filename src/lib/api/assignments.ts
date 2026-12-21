@@ -46,6 +46,8 @@ export type AssignmentQuery = {
   wing?: string;
   wing_family?: string;
   q?: string;
+  /** "0" reads the register and does not insert default tags. */
+  persist_defaults?: "0" | "1";
 };
 
 function qs(params: Record<string, string | undefined>) {

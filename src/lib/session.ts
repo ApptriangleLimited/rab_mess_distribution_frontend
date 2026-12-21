@@ -1,6 +1,7 @@
 import {
   ACCESS_TOKEN_KEY,
   PROFILE_AVATAR_KEY,
+  SRB_LOGO_SRC,
   REFRESH_TOKEN_KEY,
   ROLE_HOMES,
   SEED_STAFF_EMAIL,
@@ -147,16 +148,16 @@ export function profileAvatarKey(role: Role, username?: string | null) {
   return user || role;
 }
 
-export function getProfileAvatar(role: Role, username?: string | null): string | null {
-  if (typeof window === "undefined") return null;
+export function getProfileAvatar(role: Role, username?: string | null): string {
+  if (typeof window === "undefined") return SRB_LOGO_SRC;
   try {
     const raw = localStorage.getItem(PROFILE_AVATAR_KEY);
-    if (!raw) return null;
+    if (!raw) return SRB_LOGO_SRC;
     const map = JSON.parse(raw) as Record<string, string>;
     const key = profileAvatarKey(role, username);
-    return map[key] || map[role] || null;
+    return map[key] || map[role] || SRB_LOGO_SRC;
   } catch {
-    return null;
+    return SRB_LOGO_SRC;
   }
 }
 

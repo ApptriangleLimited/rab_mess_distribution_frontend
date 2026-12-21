@@ -1511,6 +1511,8 @@ function DayMsCdPeek({
         user.name,
         user.personal_id,
         user.rab_id,
+        user.rfid,
+        user.phone,
         user.rank,
         user.wing,
         formatMemberWing(user.wing),

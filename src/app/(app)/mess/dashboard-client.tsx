@@ -223,7 +223,14 @@ function personLine(
   };
 }
 
-type ListKind = "planned" | "accepted" | "duplicate" | "punches" | "guests" | "civilian";
+type ListKind =
+  | "planned"
+  | "accepted"
+  | "duplicate"
+  | "punches"
+  | "guests"
+  | "civilian"
+  | "nonMs";
 
 function punchStatus(row: ZkGateRow): ZkGateStatus {
   if (
@@ -778,8 +785,88 @@ export default function MessDashboardClient({
     return { accepted, duplicate, rejected };
   }, [messBranch, range.from, range.to, rangePunches, shift, shifts, t, userByKey, wing]);
 
+  const dayTagByKey = useMemo(() => {
+    const dates = eachISODate(range.from, range.to);
+    const map = new Map<string, string>();
+    for (const row of liveLedgerRows) {
+      row.days.forEach((tag, index) => {
+        const day = dates[index];
+        if (!day || !tag) return;
+        if (row.user.rab_id) map.set(`${row.user.rab_id}|${day}`, tag);
+        if (row.user.personal_id) map.set(`${row.user.personal_id}|${day}`, tag);
+      });
+    }
+    return map;
+  }, [liveLedgerRows, range.from, range.to]);
+
+  const nonMsPunchLines = useMemo(() => {
+    const latest = new Map<string, PersonLine>();
+    for (const row of rangePunches) {
+      const day = (row.punched_at || "").slice(0, 10);
+      if (day < range.from || day > range.to) continue;
+      const status = punchStatus(row);
+      if (
+        status !== "accepted" &&
+        status !== "already_accepted" &&
+        status !== "not_allowed"
+      ) {
+        continue;
+      }
+      if (shift !== "all" && row.shift_id !== shift) continue;
+      if (messBranch !== "all" && punchMessSite(row.mess) !== messBranch) continue;
+      const user = userByKey.get(row.rab_id);
+      if (wing !== "all" && (!user || !memberMatchesWingFilter(user.wing, wing))) continue;
+      const tag = (
+        dayTagByKey.get(`${row.rab_id}|${day}`) ||
+        (user?.personal_id ? dayTagByKey.get(`${user.personal_id}|${day}`) : "") ||
+        user?.default_tag ||
+        ""
+      )
+        .trim()
+        .toUpperCase();
+      if (tag === "MS") continue;
+      const statusLabel =
+        status === "accepted"
+          ? "Consumption"
+          : status === "already_accepted"
+            ? "Duplicate punch"
+            : "Not allowed";
+      const line = personLine(user, {
+        name: user?.name || row.name,
+        rabId: row.rab_id,
+        status: `${tag || "—"} · ${statusLabel}`,
+        sift: row.shift_id
+          ? mealShiftLabel(
+              row.shift_id,
+              shifts.find((item) => item.id === row.shift_id)?.name ?? row.shift_name ?? row.shift_id,
+              t,
+            )
+          : "—",
+        checkIn: checkInLabel(row.punched_at || ""),
+        sortKey: row.punched_at || "",
+        mess: row.mess,
+      });
+      const key = `${row.rab_id || row.name}|${day}`;
+      const previous = latest.get(key);
+      if (!previous || line.sortKey > previous.sortKey) latest.set(key, line);
+    }
+    return [...latest.values()].sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+  }, [
+    dayTagByKey,
+    messBranch,
+    range.from,
+    range.to,
+    rangePunches,
+    shift,
+    shifts,
+    t,
+    userByKey,
+    wing,
+  ]);
+
   const todayPlanned = plannedLines.length;
   const todayAccepted = deviceLines.accepted.length;
+  const todayNonMs = nonMsPunchLines.length;
   const todayDuplicate = deviceLines.duplicate.length;
   const shiftConsumed = useMemo(() => {
     const counts = { breakfast: 0, lunch: 0, dinner: 0 };
@@ -1037,25 +1124,29 @@ export default function MessDashboardClient({
       ? t("mess.dashboard.plannedMeals")
       : openList === "accepted"
         ? t("mess.dashboard.totalConsumption")
-        : openList === "duplicate"
-          ? t("mess.dashboard.duplicateAttempts")
-          : openList === "guests"
-            ? t("mess.dashboard.guestMealsCard")
-            : openList === "civilian"
-              ? t("mess.dashboard.civilianConsumption")
-              : t("mess.dashboard.recentActivities");
+        : openList === "nonMs"
+          ? t("mess.dashboard.nonMsPunches")
+          : openList === "duplicate"
+            ? t("mess.dashboard.duplicateAttempts")
+            : openList === "guests"
+              ? t("mess.dashboard.guestMealsCard")
+              : openList === "civilian"
+                ? t("mess.dashboard.civilianConsumption")
+                : t("mess.dashboard.recentActivities");
   const listRows =
     openList === "planned"
       ? plannedLines
       : openList === "accepted"
         ? deviceLines.accepted
-        : openList === "duplicate"
-          ? deviceLines.duplicate
-          : openList === "guests"
-            ? guestLines
-            : openList === "civilian"
-              ? civilianLines
-              : [
+        : openList === "nonMs"
+          ? nonMsPunchLines
+          : openList === "duplicate"
+            ? deviceLines.duplicate
+            : openList === "guests"
+              ? guestLines
+              : openList === "civilian"
+                ? civilianLines
+                : [
                   ...deviceLines.accepted,
                   ...deviceLines.duplicate,
                   ...deviceLines.rejected,
@@ -1068,6 +1159,7 @@ export default function MessDashboardClient({
     const pulseCards = [
       { key: "planned" as const, label: t("mess.dashboard.plannedMeals"), value: todayPlanned },
       { key: "accepted" as const, label: t("mess.dashboard.totalConsumption"), value: todayAccepted },
+      { key: "nonMs" as const, label: t("mess.dashboard.nonMsPunches"), value: todayNonMs },
       { key: "duplicate" as const, label: t("mess.dashboard.duplicateAttempts"), value: todayDuplicate },
       { key: "guests" as const, label: t("mess.dashboard.guestMealsCard"), value: guestCount },
     ];
@@ -1169,7 +1261,7 @@ export default function MessDashboardClient({
             </Button>
           </div>
         </div>
-        <div className="grid gap-px bg-white/10 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-px bg-white/10 sm:grid-cols-2 lg:grid-cols-5">
           {pulseCards.map((card) => (
             <button
               key={card.key}
@@ -1328,7 +1420,7 @@ export default function MessDashboardClient({
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <StatCard
             label={t("mess.dashboard.plannedMeals")}
             value={todayPlanned}
@@ -1344,6 +1436,14 @@ export default function MessDashboardClient({
             tone="sky"
             hint={rangeHint}
             onClick={() => setOpenList("accepted")}
+          />
+          <StatCard
+            label={t("mess.dashboard.nonMsPunches")}
+            value={todayNonMs}
+            icon={<IconUser className="h-4 w-4" />}
+            tone="rose"
+            hint={rangeHint}
+            onClick={() => setOpenList("nonMs")}
           />
           <StatCard
             label={t("mess.dashboard.duplicateAttempts")}
@@ -1371,26 +1471,30 @@ export default function MessDashboardClient({
                 ? t("mess.dashboard.plannedMeals")
                 : openList === "accepted"
                   ? t("mess.dashboard.totalConsumption")
-                  : openList === "duplicate"
-                    ? t("mess.dashboard.duplicateAttempts")
-                    : openList === "guests"
-                      ? t("mess.dashboard.guestMealsCard")
-                      : openList === "civilian"
-                        ? t("mess.dashboard.civilianConsumption")
-                        : t("mess.dashboard.recentActivities")
+                  : openList === "nonMs"
+                    ? t("mess.dashboard.nonMsPunches")
+                    : openList === "duplicate"
+                      ? t("mess.dashboard.duplicateAttempts")
+                      : openList === "guests"
+                        ? t("mess.dashboard.guestMealsCard")
+                        : openList === "civilian"
+                          ? t("mess.dashboard.civilianConsumption")
+                          : t("mess.dashboard.recentActivities")
             }
             rows={
               openList === "planned"
                 ? plannedLines
                 : openList === "accepted"
                   ? deviceLines.accepted
-                  : openList === "duplicate"
-                    ? deviceLines.duplicate
-                    : openList === "guests"
-                      ? guestLines
-                      : openList === "civilian"
-                        ? civilianLines
-                        : [
+                  : openList === "nonMs"
+                    ? nonMsPunchLines
+                    : openList === "duplicate"
+                      ? deviceLines.duplicate
+                      : openList === "guests"
+                        ? guestLines
+                        : openList === "civilian"
+                          ? civilianLines
+                          : [
                         ...deviceLines.accepted,
                         ...deviceLines.duplicate,
                         ...deviceLines.rejected,

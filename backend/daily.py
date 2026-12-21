@@ -349,12 +349,13 @@ def member_matches(
     if q and q.strip():
         hay = " ".join(
             [
-                member.name,
-                member.rab_id,
-                member.personal_id,
-                member.rank,
-                member.wing,
-                member.phone,
+                member.name or "",
+                member.rab_id or "",
+                member.personal_id or "",
+                member.rfid or "",
+                member.rank or "",
+                member.wing or "",
+                member.phone or "",
             ]
         ).lower()
         if q.strip().lower() not in hay:
@@ -467,6 +468,7 @@ def load_window(
                 Member.name.ilike(like),
                 Member.rab_id.ilike(like),
                 Member.personal_id.ilike(like),
+                Member.rfid.ilike(like),
                 Member.rank.ilike(like),
                 Member.wing.ilike(like),
                 Member.phone.ilike(like),

@@ -1753,6 +1753,8 @@ export const REFRESH_TOKEN_KEY = "mess_refresh_token";
 /** Hard session: 2 hours from login, then the user must sign in again. */
 export const SESSION_TTL_SECONDS = 2 * 60 * 60;
 export const PROFILE_AVATAR_KEY = "mess_profile_avatar_v1";
+/** Official SRB emblem. Used as the default staff profile photo and app mark. */
+export const SRB_LOGO_SRC = "/srb-logo.png";
 export const REMEMBER_EMAIL_KEY = "mess_login_email";
 /** Demo seed staff. Matches backend `SEED_STAFF_PASSWORD` / `SRB-{ROLE}`. */
 export const SEED_STAFF_PASSWORD = "ChangeMe!";

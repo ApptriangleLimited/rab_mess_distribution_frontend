@@ -47,7 +47,8 @@ export function HeaderBar({
   const [profileOpen, setProfileOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-  const avatarUrl = session.avatarUrl ?? getProfileAvatar(session.role, session.username) ?? null;
+  const avatarUrl =
+    session.avatarUrl ?? getProfileAvatar(session.role, session.username);
   const canSwitchRoles =
     Boolean(session.roleSwitcher) || isSuperAdminLogin(session.username);
 
