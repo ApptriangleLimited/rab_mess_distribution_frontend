@@ -191,10 +191,8 @@ export default function ConsumeLedgerPrintClient() {
 
   const wingLedgers = useMemo(
     () =>
-      groupRowsByOfficialWing(rows, {
-        separateNewMembers: memberType === "new",
-      }),
-    [rows, memberType],
+      groupRowsByOfficialWing(rows),
+    [rows],
   );
 
   const canAct = rows.length > 0;

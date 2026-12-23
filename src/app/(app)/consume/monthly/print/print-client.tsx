@@ -121,9 +121,7 @@ export default function ConsumeTagBillPrintClient() {
 
   const tagWingBills = useMemo(
     () =>
-      groupRowsByOfficialWing(tagRows, {
-        separateNewMembers: memberType === "new",
-      }).map((group) => ({
+      groupRowsByOfficialWing(tagRows).map((group) => ({
         ...group,
         rows: group.rows.map((row, i) => ({ ...row, sl: i + 1 })),
         totalDays: group.rows.reduce((s, r) => s + r.days, 0),
@@ -136,9 +134,7 @@ export default function ConsumeTagBillPrintClient() {
 
   const leaveWingBills = useMemo(
     () =>
-      groupRowsByOfficialWing(leaveRows, {
-        separateNewMembers: memberType === "new",
-      }).map((group) => {
+      groupRowsByOfficialWing(leaveRows).map((group) => {
         const tagTotals: Partial<Record<DailyTag, number>> = {};
         for (const code of filterTags) {
           tagTotals[code] = group.rows.reduce(

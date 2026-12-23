@@ -298,8 +298,8 @@ const WING_DEFS: { id: string; label: string }[] = [
   { id: "comm", label: "Communication & MIS Wing" },
   { id: "rd", label: "Research & Development Cell" },
   { id: "air", label: "Air Wing" },
-  { id: "new", label: "New members" },
   { id: "attached", label: "Attached members" },
+  { id: "new", label: "New members" },
 ];
 
 const WING_LOOKUP = new Map<string, string>();
@@ -317,13 +317,13 @@ const WING_LABEL = new Map(WING_DEFS.map((def) => [def.id, def.label]));
 
 /**
  * One wing for one person.
- * New members stay in their real wing unless the member-type filter is New.
+ * New members stay on the New members row.
  * Attached members stay on the Attached row.
  * A branch outside the official list keeps its own name.
  */
 function wingIdentity(
   user: User,
-  separateNewMembers: boolean,
+  separateNewMembers = true,
 ): { id: string; label: string } {
   if (separateNewMembers && user.member_type === "new") {
     return { id: "new", label: WING_LABEL.get("new") ?? "New members" };
@@ -341,7 +341,7 @@ function wingIdentity(
 }
 
 export function officialRowId(user: User): string {
-  return wingIdentity(user, false).id;
+  return wingIdentity(user).id;
 }
 
 type CountedPerson = {
@@ -400,12 +400,31 @@ function consumeLedgerMembers(
     });
 }
 
+const SUMMARY_TAIL_IDS = ["attached", "new"] as const;
+
+function orderedWingIds(
+  buckets: Map<string, { label: string }>,
+) {
+  const extraIds = [...buckets.keys()]
+    .filter((id) => !WING_LABEL.has(id))
+    .sort((a, b) =>
+      (buckets.get(a)?.label ?? "").localeCompare(buckets.get(b)?.label ?? ""),
+    );
+  return [
+    ...WING_DEFS.map((def) => def.id).filter(
+      (id) => id !== "attached" && id !== "new" && buckets.has(id),
+    ),
+    ...extraIds,
+    ...SUMMARY_TAIL_IDS.filter((id) => buckets.has(id)),
+  ];
+}
+
 function groupedConsume(
   month: string,
   memberType: ConsumeMemberTypeFilter,
   scope: ConsumeCountScope,
+  separateNewMembers = true,
 ) {
-  const separateNewMembers = memberType === "new";
   const buckets = new Map<string, { label: string; people: CountedPerson[] }>();
   for (const person of countedPeople(month, memberType)) {
     if (scopeDays(person.tagDays, scope) <= 0) continue;
@@ -414,16 +433,7 @@ function groupedConsume(
     bucket.people.push(person);
     buckets.set(wing.id, bucket);
   }
-  const extraIds = [...buckets.keys()]
-    .filter((id) => !WING_LABEL.has(id))
-    .sort((a, b) =>
-      (buckets.get(a)?.label ?? "").localeCompare(buckets.get(b)?.label ?? ""),
-    );
-  const ids = [
-    ...WING_DEFS.map((def) => def.id).filter((id) => buckets.has(id)),
-    ...extraIds,
-  ];
-  return ids.flatMap((id) => {
+  return orderedWingIds(buckets).flatMap((id) => {
     const bucket = buckets.get(id);
     if (!bucket?.people.length) return [];
     return [
@@ -478,24 +488,15 @@ export function officialSheetOrientation(
 }
 
 /** Same wing order as the consume summary: one group per wing that has rows. */
-export function groupRowsByOfficialWing<T extends { user: User }>(
-  rows: T[],
-  opts?: { separateNewMembers?: boolean },
-) {
-  const separateNewMembers = opts?.separateNewMembers ?? false;
+export function groupRowsByOfficialWing<T extends { user: User }>(rows: T[]) {
   const buckets = new Map<string, { label: string; rows: T[] }>();
   for (const row of rows) {
-    const wing = wingIdentity(row.user, separateNewMembers);
+    const wing = wingIdentity(row.user);
     const bucket = buckets.get(wing.id) ?? { label: wing.label, rows: [] };
     bucket.rows.push(row);
     buckets.set(wing.id, bucket);
   }
-  const extraIds = [...buckets.keys()]
-    .filter((id) => !WING_LABEL.has(id))
-    .sort((a, b) =>
-      (buckets.get(a)?.label ?? "").localeCompare(buckets.get(b)?.label ?? ""),
-    );
-  return [...WING_DEFS.map((def) => def.id), ...extraIds].flatMap((id) => {
+  return orderedWingIds(buckets).flatMap((id) => {
     const bucket = buckets.get(id);
     if (!bucket?.rows.length) return [];
     return [{ id, label: WING_LABEL.get(id) ?? bucket.label, rows: bucket.rows }];
@@ -568,9 +569,21 @@ export function buildOfficialCampConsume(
   month: string,
   memberType: ConsumeMemberTypeFilter = "all",
 ): OfficialConsumeReport {
-  const wings = buildOfficialWingConsume(month, memberType);
-  const hq = wings.rows.filter((r) => r.id === "admin");
-  const ashkona = wings.rows.filter((r) => r.id !== "admin");
+  const wingRows = groupedConsume(month, memberType, "all", false).map((group) => {
+    const tagDays: Partial<Record<DailyTag, number>> = {};
+    for (const person of group.people) addTagDays(tagDays, person.tagDays);
+    return {
+      id: group.id,
+      sl: 0,
+      label: group.label,
+      pageNo: "",
+      manpower: group.people.length,
+      tagDays,
+      totalDays: scopeDays(tagDays, "all"),
+    };
+  });
+  const hq = wingRows.filter((r) => r.id === "admin");
+  const ashkona = wingRows.filter((r) => r.id !== "admin");
   const rows = [
     { ...totalsRow(hq, "SRB HQ Camp"), id: "hq" },
     { ...totalsRow(ashkona, "Ashkona Camp"), id: "ashkona" },

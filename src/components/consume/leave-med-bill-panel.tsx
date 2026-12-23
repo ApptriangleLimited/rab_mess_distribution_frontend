@@ -95,9 +95,7 @@ export function LeaveMedBillPanel({
 
   const wingBills = useMemo(
     () =>
-      groupRowsByOfficialWing(members, {
-        separateNewMembers: memberType === "new",
-      }).map((group) => {
+      groupRowsByOfficialWing(members).map((group) => {
         const tagTotals: Partial<Record<DailyTag, number>> = {};
         for (const code of LEAVE_MED_BILL_TAGS) {
           tagTotals[code] = group.rows.reduce(

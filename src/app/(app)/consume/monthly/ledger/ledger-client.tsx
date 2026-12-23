@@ -160,9 +160,7 @@ export default function ConsumeLedgerClient() {
       tagCodes: ledger.tagCodes,
       rows,
       columnDates: ledger.columnDates,
-      sections: groupRowsByOfficialWing(rows, {
-        separateNewMembers: memberType === "new",
-      }).map((group) => ({
+      sections: groupRowsByOfficialWing(rows).map((group) => ({
         wingLabel: group.label,
         rows: group.rows,
       })),
