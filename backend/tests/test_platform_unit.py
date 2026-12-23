@@ -276,3 +276,61 @@ def test_production_requires_redis_password(monkeypatch):
     except RuntimeError:
         raised = True
     assert raised
+
+
+def test_rtlog_punch_does_not_rewrite_saved_rfid(monkeypatch):
+    import adms
+
+    ingested = []
+
+    class FakeDb:
+        def query(self, *args, **kwargs):
+            raise AssertionError("A punch must not look up a member to rewrite RFID")
+
+        def commit(self):
+            raise AssertionError("A punch must not save a new RFID")
+
+        def close(self):
+            return None
+
+    monkeypatch.setattr(adms, "SessionLocal", lambda: FakeDb())
+    monkeypatch.setattr(
+        "zk_hazz.is_hazz_serial",
+        lambda serial: False,
+    )
+    monkeypatch.setattr(
+        adms,
+        "ingest_adms_attendance",
+        lambda db, records: ingested.extend(records),
+    )
+
+    body = (
+        "time=2026-12-20 08:22:11\tpin=6\tcardno=4886858\t"
+        "eventaddr=1\tevent=27\tinoutstatus=0\tverifytype=4\tindex=7611\t"
+        "sitecode=0\tlinkid=0\tmaskflag=0\ttemperature=0\tconvtemperature=0\r\n"
+    )
+    adms._save_punches(body, "RTLOG", "NYU7254702036")
+
+    assert [pin for pin, _punched in ingested] == ["6"]
+    assert not hasattr(adms, "_bind_rtlog_cards")
+
+
+def test_member_form_save_writes_rfid():
+    from main import apply_member_fields
+    from schemas import MemberIn
+
+    class Row:
+        pass
+
+    row = Row()
+    apply_member_fields(
+        row,
+        MemberIn(
+            name="Md Ashik Al Mamun",
+            rab_id="CIV-NID-6",
+            personal_id="6",
+            rfid=" 4254649 ",
+            member_type="civilian",
+        ),
+    )
+    assert row.rfid == "4254649"

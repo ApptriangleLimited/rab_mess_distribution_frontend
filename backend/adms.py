@@ -252,34 +252,6 @@ def _rtlog_rows(body: str) -> list[dict]:
     return found
 
 
-def _bind_rtlog_cards(rows: list[dict]) -> None:
-    from models import Member
-    from zk_gate import rfid_card, same_rfid, sync_member_to_device
-
-    db = SessionLocal()
-    try:
-        for row in rows:
-            pin = str(row.get("pin") or "")
-            value = rfid_card(str(row.get("card") or ""))
-            if not pin or pin == "0" or value <= 0:
-                continue
-            member = (
-                db.query(Member)
-                .filter((Member.personal_id == pin) | (Member.rab_id == pin))
-                .first()
-            )
-            if member is None or same_rfid(member.rfid, value):
-                continue
-            member.rfid = str(value).zfill(10)
-            db.commit()
-            try:
-                sync_member_to_device(member)
-            except Exception as exc:
-                logger.warning("ADMS bind enqueue failed pin=%s err=%s", pin, exc)
-    finally:
-        db.close()
-
-
 def _rtlog_punches(body: str) -> list[tuple[str, datetime]]:
     return [(row["key"], row["punched"]) for row in _rtlog_rows(body)]
 
@@ -288,9 +260,7 @@ def _save_punches(body: str, table_name: str, serial_number: str = "") -> None:
     if table_name in {"", "ATTLOG"}:
         records = _punches(body)
     elif table_name == "RTLOG":
-        rows = _rtlog_rows(body)
-        _bind_rtlog_cards(rows)
-        records = [(row["key"], row["punched"]) for row in rows]
+        records = _rtlog_punches(body)
     else:
         return
     if not records:
